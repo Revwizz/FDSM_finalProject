@@ -25,4 +25,12 @@
 	<Using Include="System.IO" />
   </ItemGroup>
 
+  <!-- The database tests build their LocalDB schema from the same script a real deployment
+       runs, so the schema is defined in exactly one place. -->
+  <ItemGroup>
+    <None Include="..\Database\01_create_tables.sql"
+          Link="Database\01_create_tables.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

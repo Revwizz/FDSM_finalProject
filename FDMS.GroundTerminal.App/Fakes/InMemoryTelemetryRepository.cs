@@ -80,8 +80,10 @@ namespace FDMS.GroundTerminal.App.Fakes
          * METHOD      : SearchAsync
          * DESCRIPTION : Finds rows for one plane between two times, oldest first,
          *               up to SEARCH_RESULT_LIMIT rows. Rows with the same plane
-         *               time are kept in the order they were saved.
-         * PARAMETERS  : SearchCriteria criteria : tail number and time range to search for
+         *               time are kept in the order they were saved. The Show filter
+         *               is applied the same way SqlTelemetryRepository applies it,
+         *               so the fallback behaves like the real database.
+         * PARAMETERS  : SearchCriteria criteria : tail number, time range and Show filter
          * RETURNS     : Task<List<TelemetryRow>> : the matching rows
          */
         public Task<List<TelemetryRow>> SearchAsync(SearchCriteria criteria)
@@ -96,7 +98,7 @@ namespace FDMS.GroundTerminal.App.Fakes
                         && row.TelemetryTime >= criteria.FromTime
                         && row.TelemetryTime <= criteria.ToTime)
                     {
-                        results.Add(row);
+                        results.Add(ApplyShowFilter(row, criteria.DataType));
                     }
                 }
             }
@@ -119,6 +121,53 @@ namespace FDMS.GroundTerminal.App.Fakes
             }
 
             return Task.FromResult(results);
+        }
+
+        /*
+         * METHOD      : ApplyShowFilter
+         * DESCRIPTION : Blanks out the half of the row the Show filter didn't ask for, the same
+         *               way the G-Force only and Attitude only queries return zeros for the
+         *               columns they don't cover. "Both" returns the row untouched.
+         * PARAMETERS  : TelemetryRow row : the row that matched the tail number and time range
+         *               string dataType  : the Show filter from SearchCriteria.DataType
+         * RETURNS     : TelemetryRow : the row to show
+         */
+        private static TelemetryRow ApplyShowFilter(TelemetryRow row, string dataType)
+        {
+            TelemetryRow result = row;
+
+            if (SearchDataTypes.IsGForceOnly(dataType))
+            {
+                result = new TelemetryRow(
+                    row.TailNumber,
+                    row.PacketSequence,
+                    row.TelemetryTime,
+                    row.AccelX,
+                    row.AccelY,
+                    row.AccelZ,
+                    row.Weight,
+                    0.0,
+                    0.0,
+                    0.0,
+                    row.StoredAt);
+            }
+            else if (SearchDataTypes.IsAttitudeOnly(dataType))
+            {
+                result = new TelemetryRow(
+                    row.TailNumber,
+                    row.PacketSequence,
+                    row.TelemetryTime,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    row.Altitude,
+                    row.Pitch,
+                    row.Bank,
+                    row.StoredAt);
+            }
+
+            return result;
         }
 
         /*

@@ -28,9 +28,11 @@ namespace FDMS.GroundTerminal.App.ViewModels
         public const int MAX_LIVE_ROWS = 500;
         public const int SEARCH_RESULT_LIMIT = 100;
         public const string ALL_PLANES = "All planes";
-        public const string SHOW_BOTH = "Both";
-        public const string SHOW_GFORCE = "G-Force";
-        public const string SHOW_ATTITUDE = "Attitude";
+        // The repositories read the same three values from SearchCriteria.DataType, so they are
+        // defined once in FDMS.GroundTerminal.Core and reused here
+        public const string SHOW_BOTH = SearchDataTypes.BOTH;
+        public const string SHOW_GFORCE = SearchDataTypes.GFORCE;
+        public const string SHOW_ATTITUDE = SearchDataTypes.ATTITUDE;
         private const int LIVE_TAB = 0;
         private const int SEARCH_TAB = 1;
         private const string CONNECTED_TEXT = "Database: Connected";
@@ -669,8 +671,10 @@ namespace FDMS.GroundTerminal.App.ViewModels
                         SearchResults.Add(new SearchResultRow(index + 1, rows[index]));
                     }
 
-                    ShowGForceColumns = ShowSelection != SHOW_ATTITUDE;
-                    ShowAttitudeColumns = ShowSelection != SHOW_GFORCE;
+                    // The query already left out the half that wasn't asked for, so hide the
+                    // columns that would only show the zeros standing in for it
+                    ShowGForceColumns = SearchDataTypes.IncludesGForce(ShowSelection);
+                    ShowAttitudeColumns = SearchDataTypes.IncludesAttitude(ShowSelection);
 
                     if (rows.Count == 0)
                     {

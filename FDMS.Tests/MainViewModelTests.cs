@@ -188,6 +188,86 @@ namespace FDMS.Tests
         }
 
         /*
+         * METHOD      : Search_ShowGForce_HidesAttitudeColumnsAndZeroesAttitudeValues
+         * DESCRIPTION : The Show drop-down picks what the search asks the database for. With
+         *               G-Force picked, the attitude values come back as zero and the attitude
+         *               columns are hidden, so the zeros are never shown.
+         * PARAMETERS  : none
+         * RETURNS     : Task
+         */
+        [TestMethod]
+        public async Task Search_ShowGForce_HidesAttitudeColumnsAndZeroesAttitudeValues()
+        {
+            await repository.SaveTelemetryAsync("C-CHEW", 1, MakeRecord(1));
+            viewModel.SelectedTailNumber = "C-CHEW";
+            viewModel.FromText = "2026-09-05 09:40:57";
+            viewModel.ToText = "2026-09-05 09:40:58";
+            viewModel.ShowSelection = MainViewModel.SHOW_GFORCE;
+
+            await viewModel.SearchCommand.ExecuteAsync();
+
+            Assert.AreEqual(1, viewModel.SearchResults.Count);
+            Assert.IsTrue(viewModel.ShowGForceColumns, "G-Force columns must stay visible.");
+            Assert.IsFalse(viewModel.ShowAttitudeColumns, "Attitude columns must be hidden.");
+            Assert.AreEqual(
+                0.0,
+                viewModel.SearchResults[0].Row.Altitude,
+                0.0001,
+                "Attitude was not asked for, so it must not carry a value.");
+        }
+
+        /*
+         * METHOD      : Search_ShowAttitude_HidesGForceColumnsAndZeroesGForceValues
+         * DESCRIPTION : The mirror image of the G-Force case.
+         * PARAMETERS  : none
+         * RETURNS     : Task
+         */
+        [TestMethod]
+        public async Task Search_ShowAttitude_HidesGForceColumnsAndZeroesGForceValues()
+        {
+            await repository.SaveTelemetryAsync("C-CHEW", 1, MakeRecord(1));
+            viewModel.SelectedTailNumber = "C-CHEW";
+            viewModel.FromText = "2026-09-05 09:40:57";
+            viewModel.ToText = "2026-09-05 09:40:58";
+            viewModel.ShowSelection = MainViewModel.SHOW_ATTITUDE;
+
+            await viewModel.SearchCommand.ExecuteAsync();
+
+            Assert.AreEqual(1, viewModel.SearchResults.Count);
+            Assert.IsFalse(viewModel.ShowGForceColumns, "G-Force columns must be hidden.");
+            Assert.IsTrue(viewModel.ShowAttitudeColumns, "Attitude columns must stay visible.");
+            Assert.AreEqual(
+                0.0,
+                viewModel.SearchResults[0].Row.AccelX,
+                0.0001,
+                "G-Force was not asked for, so it must not carry a value.");
+        }
+
+        /*
+         * METHOD      : Search_ShowBoth_KeepsEveryColumnAndEveryValue
+         * DESCRIPTION : The default Show choice still returns all nine values.
+         * PARAMETERS  : none
+         * RETURNS     : Task
+         */
+        [TestMethod]
+        public async Task Search_ShowBoth_KeepsEveryColumnAndEveryValue()
+        {
+            await repository.SaveTelemetryAsync("C-CHEW", 1, MakeRecord(1));
+            viewModel.SelectedTailNumber = "C-CHEW";
+            viewModel.FromText = "2026-09-05 09:40:57";
+            viewModel.ToText = "2026-09-05 09:40:58";
+            viewModel.ShowSelection = MainViewModel.SHOW_BOTH;
+
+            await viewModel.SearchCommand.ExecuteAsync();
+
+            Assert.AreEqual(1, viewModel.SearchResults.Count);
+            Assert.IsTrue(viewModel.ShowGForceColumns);
+            Assert.IsTrue(viewModel.ShowAttitudeColumns);
+            Assert.AreNotEqual(0.0, viewModel.SearchResults[0].Row.AccelX);
+            Assert.AreNotEqual(0.0, viewModel.SearchResults[0].Row.Altitude);
+        }
+
+        /*
          * METHOD      : MakeRecord
          * DESCRIPTION : Makes a record with C-CHEW line 1's values
          * PARAMETERS  : uint sequenceNumber : the packet number

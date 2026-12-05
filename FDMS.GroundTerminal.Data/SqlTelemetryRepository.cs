@@ -26,6 +26,11 @@ namespace FDMS.GroundTerminal.Data
         // Most rows one search returns (matches MainViewModel.SEARCH_RESULT_LIMIT in the UI)
         public const int SEARCH_RESULT_LIMIT = 100;
 
+        // Seconds to wait for a connection before giving up on one attempt. Azure SQL on the
+        // serverless tier has to resume before it accepts logins, which can take most of a
+        // minute, so this is deliberately longer than SqlClient's 15 second default.
+        public const int DEFAULT_CONNECT_TIMEOUT_SECONDS = 60;
+
         private const int MAX_ATTEMPTS = 3;
         private const int MAX_TAIL_NUMBER_LENGTH = 10;
         private const int SOURCE_ENDPOINT_LENGTH = 500;
@@ -151,7 +156,9 @@ namespace FDMS.GroundTerminal.Data
                  @StoredAt);
             """;
 
-        private const string SEARCH_SQL = """
+        // Used when the Show filter is "Both": a packet only appears if both of its rows saved,
+        // because every returned row carries all nine values.
+        private const string SEARCH_BOTH_SQL = """
             SELECT TOP (@MaxRows)
                    gfp.TailNumber,
                    gfp.PacketSequence,
@@ -176,6 +183,52 @@ namespace FDMS.GroundTerminal.Data
             ORDER BY gfp.TelemetryTime,
                      gfp.StoredAt,
                      gfp.PacketSequence;
+            """;
+
+        // Used when the Show filter is "G-Force": no join, so a packet still appears when its
+        // Attitude row is missing. The attitude columns come back as zero and the search screen
+        // hides them, so the zeros are never shown.
+        private const string SEARCH_GFORCE_SQL = """
+            SELECT TOP (@MaxRows)
+                   gfp.TailNumber,
+                   gfp.PacketSequence,
+                   gfp.TelemetryTime,
+                   gfp.AccelX,
+                   gfp.AccelY,
+                   gfp.AccelZ,
+                   gfp.Weight,
+                   CAST(0 AS float) AS Altitude,
+                   CAST(0 AS float) AS Pitch,
+                   CAST(0 AS float) AS Bank,
+                   gfp.StoredAt
+            FROM dbo.GForceParameters AS gfp
+            WHERE gfp.TailNumber = @TailNumber AND
+                  gfp.TelemetryTime BETWEEN @FromTime AND @ToTime
+            ORDER BY gfp.TelemetryTime,
+                     gfp.StoredAt,
+                     gfp.PacketSequence;
+            """;
+
+        // Used when the Show filter is "Attitude": the mirror image of SEARCH_GFORCE_SQL.
+        private const string SEARCH_ATTITUDE_SQL = """
+            SELECT TOP (@MaxRows)
+                   att.TailNumber,
+                   att.PacketSequence,
+                   att.TelemetryTime,
+                   CAST(0 AS float) AS AccelX,
+                   CAST(0 AS float) AS AccelY,
+                   CAST(0 AS float) AS AccelZ,
+                   CAST(0 AS float) AS Weight,
+                   att.Altitude,
+                   att.Pitch,
+                   att.Bank,
+                   att.StoredAt
+            FROM dbo.AttitudeParameters AS att
+            WHERE att.TailNumber = @TailNumber AND
+                  att.TelemetryTime BETWEEN @FromTime AND @ToTime
+            ORDER BY att.TelemetryTime,
+                     att.StoredAt,
+                     att.PacketSequence;
             """;
 
         private const string SELECT_TAIL_NUMBERS_SQL = """
@@ -206,13 +259,59 @@ namespace FDMS.GroundTerminal.Data
         }
 
         // METHOD      : SqlTelemetryRepository
-        // DESCRIPTION : Creates the repository. The caller reads the connection string from
-        //               .NET User Secrets, so it is never stored in code or settings files.
+        // DESCRIPTION : Creates the repository with the standard DEFAULT_CONNECT_TIMEOUT_SECONDS
+        //               connect timeout. The caller reads the connection string from .NET User
+        //               Secrets, so it is never stored in code or settings files.
         // PARAMETERS  : string connectionString : Azure SQL connection string for the fdms_app login
         // RETURNS     : none
         public SqlTelemetryRepository(string connectionString)
+            : this(connectionString, DEFAULT_CONNECT_TIMEOUT_SECONDS)
         {
-            this.connectionString = connectionString;
+        }
+
+        // METHOD      : SqlTelemetryRepository
+        // DESCRIPTION : Creates the repository and forces the connect timeout, so the timeout is
+        //               the same no matter what the stored connection string says. Only the tests
+        //               pass a short timeout, so that the unreachable-server test still fails fast.
+        // PARAMETERS  : string connectionString : Azure SQL connection string for the fdms_app login
+        //               int connectTimeoutSeconds : seconds to wait for one connection attempt
+        // RETURNS     : none
+        public SqlTelemetryRepository(string connectionString, int connectTimeoutSeconds)
+        {
+            this.connectionString =
+                ApplyConnectTimeout(connectionString, connectTimeoutSeconds);
+        }
+
+        // METHOD      : ApplyConnectTimeout
+        // DESCRIPTION : Rebuilds the connection string with the given connect timeout. A string
+        //               SqlClient cannot parse is returned unchanged, so the parse error surfaces
+        //               later as a connection error instead of breaking construction.
+        // PARAMETERS  : string connectionString   : connection string to rebuild
+        //               int connectTimeoutSeconds : seconds to wait for one connection attempt
+        // RETURNS     : string : the connection string with the timeout applied
+        private static string ApplyConnectTimeout(string connectionString, int connectTimeoutSeconds)
+        {
+            string result = connectionString;
+
+            try
+            {
+                SqlConnectionStringBuilder builder =
+                    new SqlConnectionStringBuilder(connectionString);
+
+                builder.ConnectTimeout = connectTimeoutSeconds;
+
+                result = builder.ConnectionString;
+            }
+            catch (ArgumentException)
+            {
+                // Leave the caller's string alone; opening it will report the real problem
+            }
+            catch (FormatException)
+            {
+                // Same as above: a malformed keyword value is reported when the connection opens
+            }
+
+            return result;
         }
 
         // METHOD      : SaveTelemetryAsync
@@ -626,12 +725,34 @@ namespace FDMS.GroundTerminal.Data
         //               SearchCriteria criteria  : tail number and telemetry time range to search
         //               List<TelemetryRow> results : list the rows are added to
         // RETURNS     : Task : completes when every row is read
+        // METHOD      : SelectSearchSql
+        // DESCRIPTION : Picks the search query that matches the Show filter. Anything that is not
+        //               G-Force only or Attitude only means both, so an empty or unknown value
+        //               keeps the original joined behaviour.
+        // PARAMETERS  : string dataType : the Show filter from SearchCriteria.DataType
+        // RETURNS     : string : the query to run
+        private static string SelectSearchSql(string dataType)
+        {
+            string sql = SEARCH_BOTH_SQL;
+
+            if (SearchDataTypes.IsGForceOnly(dataType))
+            {
+                sql = SEARCH_GFORCE_SQL;
+            }
+            else if (SearchDataTypes.IsAttitudeOnly(dataType))
+            {
+                sql = SEARCH_ATTITUDE_SQL;
+            }
+
+            return sql;
+        }
+
         private static async Task ReadSearchResultsAsync(
             SqlConnection connection,
             SearchCriteria criteria,
             List<TelemetryRow> results)
         {
-            using (SqlCommand command = new SqlCommand(SEARCH_SQL, connection))
+            using (SqlCommand command = new SqlCommand(SelectSearchSql(criteria.DataType), connection))
             {
                 command.Parameters.Add(
                     new SqlParameter("@TailNumber", SqlDbType.VarChar, MAX_TAIL_NUMBER_LENGTH)

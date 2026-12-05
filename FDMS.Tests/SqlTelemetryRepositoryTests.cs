@@ -27,23 +27,24 @@ namespace FDMS.Tests
         private const string TEST_CONNECTION_STRING =
             "Server=(localdb)\\MSSQLLocalDB;Database=FDMS_Tests;Integrated Security=true;Connect Timeout=30;";
 
-        // A server name that never resolves, with a 1-second timeout so each attempt fails fast
+        // A server name that never resolves. The repository forces its own connect timeout, so
+        // the short timeout has to be passed to the constructor instead of set in the string
         private const string UNREACHABLE_CONNECTION_STRING =
             "Server=tcp:nonexistent.fdms.invalid,1433;" +
             "Initial Catalog=FDMS;" +
             "User ID=bad;Password=bad;" +
-            "Encrypt=True;TrustServerCertificate=True;" +
-            "Connect Timeout=1;";
+            "Encrypt=True;TrustServerCertificate=True;";
+
+        // One second per attempt, so three failed attempts finish quickly
+        private const int UNREACHABLE_CONNECT_TIMEOUT_SECONDS = 1;
 
         private const string GFORCE_TABLE = "GForceParameters";
         private const string ATTITUDE_TABLE = "AttitudeParameters";
         private const int MAX_TAIL_NUMBER_LENGTH = 10;
 
-        private const string EXPORT_HEADER_LINE =
-            "TailNumber\tPacketSequence\tTelemetryTime\tAccelX\tAccelY\tAccelZ\t" +
-            "Weight\tAltitude\tPitch\tBank\tStoredAt";
-
-        // Packet text BuildPacketText makes from MakeRecord(), after the tail and sequence
+        // Packet text BuildPacketText makes from MakeRecord(), after the tail and sequence.
+        // The exporter writes the same nine values in the same layout, so the export tests
+        // reuse it to prove the exported line matches the .dat files.
         private const string REBUILT_RECORD_TEXT =
             "2026-12-03, 12:00:00, 0.100000, 0.200000, 0.300000, " +
             "100.000000, 1124.106079, 0.022695, 0.001006";
@@ -55,55 +56,44 @@ namespace FDMS.Tests
                 CREATE DATABASE FDMS_Tests;
             """;
 
-        private const string CREATE_TABLES_SQL = """
-            IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Aircraft')
-            CREATE TABLE dbo.Aircraft
-            (
-                TailNumber varchar(10) NOT NULL CONSTRAINT PK_Aircraft PRIMARY KEY,
-                FirstSeen  datetime2   NOT NULL,
-                LastSeen   datetime2   NOT NULL
-            );
+        /* The test database is built from the same script a real deployment runs, copied next to
+           the test assembly by FDMS.Tests.csproj. Keeping the schema in one place means these
+           tests fail if Database\01_create_tables.sql stops matching the code. */
+        private const string CREATE_TABLES_SCRIPT_PATH = @"Database\01_create_tables.sql";
 
-            IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'GForceParameters')
-            CREATE TABLE dbo.GForceParameters
-            (
-                GForceId       int IDENTITY NOT NULL CONSTRAINT PK_GForceParameters PRIMARY KEY,
-                TailNumber     varchar(10)  NOT NULL
-                    CONSTRAINT FK_GForce_Aircraft REFERENCES dbo.Aircraft (TailNumber),
-                PacketSequence bigint       NOT NULL,
-                TelemetryTime  datetime2    NOT NULL,
-                AccelX         float        NOT NULL,
-                AccelY         float        NOT NULL,
-                AccelZ         float        NOT NULL,
-                Weight         float        NOT NULL,
-                StoredAt       datetime2    NOT NULL,
-                CONSTRAINT UQ_GForce UNIQUE (TailNumber, PacketSequence, StoredAt)
-            );
+        /* Writes a G-Force row with no matching Attitude row, so the Show filter test can prove
+           a G-Force only search finds it while a Both search does not. */
+        private const string INSERT_GFORCE_ONLY_SQL = """
+            IF NOT EXISTS (SELECT 1
+                           FROM dbo.Aircraft
+                           WHERE TailNumber = @TailNumber)
+                INSERT INTO dbo.Aircraft
+                    (TailNumber,
+                     FirstSeen,
+                     LastSeen)
+                VALUES
+                    (@TailNumber,
+                     @TelemetryTime,
+                     @TelemetryTime);
 
-            IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'AttitudeParameters')
-            CREATE TABLE dbo.AttitudeParameters
-            (
-                AttitudeId     int IDENTITY NOT NULL CONSTRAINT PK_AttitudeParameters PRIMARY KEY,
-                TailNumber     varchar(10)  NOT NULL
-                    CONSTRAINT FK_Attitude_Aircraft REFERENCES dbo.Aircraft (TailNumber),
-                PacketSequence bigint       NOT NULL,
-                TelemetryTime  datetime2    NOT NULL,
-                Altitude       float        NOT NULL,
-                Pitch          float        NOT NULL,
-                Bank           float        NOT NULL,
-                StoredAt       datetime2    NOT NULL,
-                CONSTRAINT UQ_Attitude UNIQUE (TailNumber, PacketSequence, StoredAt)
-            );
-
-            IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'ErrorPackets')
-            CREATE TABLE dbo.ErrorPackets
-            (
-                ErrorId        int IDENTITY  NOT NULL CONSTRAINT PK_ErrorPackets PRIMARY KEY,
-                RawPacket      nvarchar(max) NOT NULL,
-                SourceEndpoint nvarchar(500) NOT NULL,
-                Reason         nvarchar(max) NOT NULL,
-                StoredAt       datetime2     NOT NULL
-            );
+            INSERT INTO dbo.GForceParameters
+                (TailNumber,
+                 PacketSequence,
+                 TelemetryTime,
+                 AccelX,
+                 AccelY,
+                 AccelZ,
+                 Weight,
+                 StoredAt)
+            VALUES
+                (@TailNumber,
+                 1,
+                 @TelemetryTime,
+                 1.0,
+                 2.0,
+                 3.0,
+                 100.0,
+                 @TelemetryTime);
             """;
 
         // Seeds an Attitude row that the rollback test's G-Force insert will collide with
@@ -197,6 +187,24 @@ namespace FDMS.Tests
         //               seed row before any test runs.
         // PARAMETERS  : TestContext context : MSTest context (not used)
         // RETURNS     : Task : completes when the database is ready
+        // METHOD      : ReadCreateTablesScriptAsync
+        // DESCRIPTION : Reads the deployment schema script that the build copies next to the test
+        //               assembly. A clear failure here is better than a confusing "invalid object
+        //               name" from every database test.
+        // PARAMETERS  : none
+        // RETURNS     : Task<string> : the contents of Database\01_create_tables.sql
+        private static async Task<string> ReadCreateTablesScriptAsync()
+        {
+            string scriptPath = Path.Combine(AppContext.BaseDirectory, CREATE_TABLES_SCRIPT_PATH);
+
+            Assert.IsTrue(
+                File.Exists(scriptPath),
+                "Schema script not found at " + scriptPath +
+                ". FDMS.Tests.csproj must copy Database\\01_create_tables.sql to the output folder.");
+
+            return await File.ReadAllTextAsync(scriptPath);
+        }
+
         [ClassInitialize]
         public static async Task ClassInitialize(TestContext context)
         {
@@ -214,7 +222,9 @@ namespace FDMS.Tests
             {
                 await connection.OpenAsync();
 
-                using (SqlCommand command = new SqlCommand(CREATE_TABLES_SQL, connection))
+                string createTablesSql = await ReadCreateTablesScriptAsync();
+
+                using (SqlCommand command = new SqlCommand(createTablesSql, connection))
                 {
                     await command.ExecuteNonQueryAsync();
                 }
@@ -339,12 +349,13 @@ namespace FDMS.Tests
             return rowCount;
         }
 
-        // METHOD      : Export_WritesHeaderAndRows
-        // DESCRIPTION : TC-25. Checks Export writes the header line and one line per row.
+        // METHOD      : Export_WritesOneLinePerRowInDatLayout
+        // DESCRIPTION : TC-25. Checks Export writes one line per row, in the .dat layout with the
+        //               tail number first, six decimals per value and no header line.
         // PARAMETERS  : none
         // RETURNS     : void
         [TestMethod]
-        public void Export_WritesHeaderAndRows()
+        public void Export_WritesOneLinePerRowInDatLayout()
         {
             string filePath = Path.GetTempFileName();
 
@@ -370,9 +381,8 @@ namespace FDMS.Tests
 
                 string[] lines = File.ReadAllLines(filePath);
 
-                Assert.AreEqual(2, lines.Length);
-                Assert.AreEqual(EXPORT_HEADER_LINE, lines[0]);
-                Assert.IsTrue(lines[1].StartsWith("C-CHEW\t1\t2026-12-03 12:00:00\t"));
+                Assert.AreEqual(1, lines.Length, "The .dat layout has no header line.");
+                Assert.AreEqual("C-CHEW" + ", " + REBUILT_RECORD_TEXT + ", ", lines[0]);
             }
             finally
             {
@@ -380,12 +390,13 @@ namespace FDMS.Tests
             }
         }
 
-        // METHOD      : Export_EmptyList_WritesOnlyHeader
-        // DESCRIPTION : TC-25. Checks Export writes only the header when there are no rows.
+        // METHOD      : Export_EmptyList_WritesEmptyFile
+        // DESCRIPTION : TC-25. Checks Export writes an empty file when there are no rows, because
+        //               the .dat layout has no header line to write on its own.
         // PARAMETERS  : none
         // RETURNS     : void
         [TestMethod]
-        public void Export_EmptyList_WritesOnlyHeader()
+        public void Export_EmptyList_WritesEmptyFile()
         {
             string filePath = Path.GetTempFileName();
 
@@ -397,8 +408,7 @@ namespace FDMS.Tests
 
                 string[] lines = File.ReadAllLines(filePath);
 
-                Assert.AreEqual(1, lines.Length);
-                Assert.AreEqual(EXPORT_HEADER_LINE, lines[0]);
+                Assert.AreEqual(0, lines.Length, "An empty search must export an empty file.");
             }
             finally
             {
@@ -728,7 +738,9 @@ namespace FDMS.Tests
         [TestMethod]
         public async Task SaveTelemetryAsync_ConnectionError_RetriesAndThrowsDatabaseUnavailableException()
         {
-            SqlTelemetryRepository repository = new SqlTelemetryRepository(UNREACHABLE_CONNECTION_STRING);
+            SqlTelemetryRepository repository = new SqlTelemetryRepository(
+                UNREACHABLE_CONNECTION_STRING,
+                UNREACHABLE_CONNECT_TIMEOUT_SECONDS);
 
             bool isUnavailableThrown = false;
 
@@ -891,6 +903,135 @@ namespace FDMS.Tests
                 (uint)SqlTelemetryRepository.SEARCH_RESULT_LIMIT,
                 results[SqlTelemetryRepository.SEARCH_RESULT_LIMIT - 1].PacketSequence,
                 "The last row must be the 100th oldest.");
+        }
+
+        // METHOD      : SearchAsync_ShowGForce_ReturnsGForceValuesWithAttitudeZeroed
+        // DESCRIPTION : Checks the Show filter: asking for G-Force returns the acceleration and
+        //               weight values and leaves the attitude values at zero, because the search
+        //               screen hides those columns.
+        // PARAMETERS  : none
+        // RETURNS     : Task : completes when the test finishes
+        [TestMethod]
+        public async Task SearchAsync_ShowGForce_ReturnsGForceValuesWithAttitudeZeroed()
+        {
+            SqlTelemetryRepository repository = new SqlTelemetryRepository(TEST_CONNECTION_STRING);
+
+            DateTime telemetryTime = new DateTime(2026, 11, 20, 8, 0, 0);
+
+            await repository.SaveTelemetryAsync("TC26GF", 1, MakeRecordAt(telemetryTime));
+
+            SearchCriteria criteria = new SearchCriteria(
+                "TC26GF",
+                telemetryTime,
+                telemetryTime,
+                SearchDataTypes.GFORCE);
+
+            List<TelemetryRow> results = await repository.SearchAsync(criteria);
+
+            Assert.AreEqual(1, results.Count);
+            Assert.AreEqual(1.0, results[0].AccelX, 0.0001, "G-Force values must still be returned.");
+            Assert.AreEqual(100.0, results[0].Weight, 0.0001, "G-Force values must still be returned.");
+            Assert.AreEqual(0.0, results[0].Altitude, 0.0001, "Attitude must be zero when it was not asked for.");
+            Assert.AreEqual(0.0, results[0].Pitch, 0.0001, "Attitude must be zero when it was not asked for.");
+            Assert.AreEqual(0.0, results[0].Bank, 0.0001, "Attitude must be zero when it was not asked for.");
+        }
+
+        // METHOD      : SearchAsync_ShowAttitude_ReturnsAttitudeValuesWithGForceZeroed
+        // DESCRIPTION : Checks the Show filter the other way round: asking for Attitude returns
+        //               altitude, pitch and bank and leaves the G-Force values at zero.
+        // PARAMETERS  : none
+        // RETURNS     : Task : completes when the test finishes
+        [TestMethod]
+        public async Task SearchAsync_ShowAttitude_ReturnsAttitudeValuesWithGForceZeroed()
+        {
+            SqlTelemetryRepository repository = new SqlTelemetryRepository(TEST_CONNECTION_STRING);
+
+            DateTime telemetryTime = new DateTime(2026, 11, 21, 8, 0, 0);
+
+            await repository.SaveTelemetryAsync("TC27ATT", 1, MakeRecordAt(telemetryTime));
+
+            SearchCriteria criteria = new SearchCriteria(
+                "TC27ATT",
+                telemetryTime,
+                telemetryTime,
+                SearchDataTypes.ATTITUDE);
+
+            List<TelemetryRow> results = await repository.SearchAsync(criteria);
+
+            Assert.AreEqual(1, results.Count);
+            Assert.AreEqual(500.0, results[0].Altitude, 0.0001, "Attitude values must still be returned.");
+            Assert.AreEqual(1.0, results[0].Pitch, 0.0001, "Attitude values must still be returned.");
+            Assert.AreEqual(0.0, results[0].AccelX, 0.0001, "G-Force must be zero when it was not asked for.");
+            Assert.AreEqual(0.0, results[0].Weight, 0.0001, "G-Force must be zero when it was not asked for.");
+        }
+
+        // METHOD      : SearchAsync_ShowGForce_FindsRowWithNoMatchingAttitudeRow
+        // DESCRIPTION : Checks the G-Force search does not join, so a packet whose Attitude row is
+        //               missing is still found. "Both" needs both halves, so it finds nothing.
+        // PARAMETERS  : none
+        // RETURNS     : Task : completes when the test finishes
+        [TestMethod]
+        public async Task SearchAsync_ShowGForce_FindsRowWithNoMatchingAttitudeRow()
+        {
+            SqlTelemetryRepository repository = new SqlTelemetryRepository(TEST_CONNECTION_STRING);
+
+            DateTime telemetryTime = new DateTime(2026, 11, 22, 8, 0, 0);
+
+            await InsertGForceOnlyRowAsync("TC28ORPH", telemetryTime);
+
+            SearchCriteria gforceCriteria = new SearchCriteria(
+                "TC28ORPH",
+                telemetryTime,
+                telemetryTime,
+                SearchDataTypes.GFORCE);
+
+            List<TelemetryRow> gforceResults = await repository.SearchAsync(gforceCriteria);
+
+            Assert.AreEqual(
+                1,
+                gforceResults.Count,
+                "A G-Force only search must not need a matching Attitude row.");
+
+            SearchCriteria bothCriteria = new SearchCriteria(
+                "TC28ORPH",
+                telemetryTime,
+                telemetryTime,
+                SearchDataTypes.BOTH);
+
+            List<TelemetryRow> bothResults = await repository.SearchAsync(bothCriteria);
+
+            Assert.AreEqual(
+                0,
+                bothResults.Count,
+                "A Both search returns all nine values, so it needs both rows.");
+        }
+
+        // METHOD      : InsertGForceOnlyRowAsync
+        // DESCRIPTION : Writes an Aircraft row and a GForceParameters row with no matching
+        //               AttitudeParameters row. The repository always writes both halves in one
+        //               transaction, so this half-saved state has to be set up directly.
+        // PARAMETERS  : string tailNumber      : tail number to insert
+        //               DateTime telemetryTime : telemetry time for the row
+        // RETURNS     : Task : completes when the row is inserted
+        private static async Task InsertGForceOnlyRowAsync(string tailNumber, DateTime telemetryTime)
+        {
+            using (SqlConnection connection = new SqlConnection(TEST_CONNECTION_STRING))
+            {
+                await connection.OpenAsync();
+
+                using (SqlCommand command = new SqlCommand(INSERT_GFORCE_ONLY_SQL, connection))
+                {
+                    command.Parameters.Add(
+                        new SqlParameter("@TailNumber", SqlDbType.VarChar, MAX_TAIL_NUMBER_LENGTH)
+                        {
+                            Value = tailNumber
+                        });
+                    command.Parameters.Add(
+                        new SqlParameter("@TelemetryTime", SqlDbType.DateTime2) { Value = telemetryTime });
+
+                    await command.ExecuteNonQueryAsync();
+                }
+            }
         }
     }
 }

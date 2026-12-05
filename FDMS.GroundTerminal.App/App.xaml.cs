@@ -82,7 +82,14 @@ namespace FDMS.GroundTerminal.App
             window.Show();
 
             _ = Task.Run(() => processor.ProcessPacketsAsync());
-            await viewModel.InitializeAsync();
+
+            /* Start listening before loading the tail numbers. InitializeAsync goes to the
+               database, which can take MAX_ATTEMPTS x DEFAULT_CONNECT_TIMEOUT_SECONDS when the
+               database is asleep or unreachable. Waiting for it would leave the port closed that
+               whole time, so the window would look normal while transmitters were refused.
+               InitializeAsync reports its own failures through SearchMessage, so it is safe to
+               let it finish on its own and fill the drop-down when it is done. */
+            _ = viewModel.InitializeAsync();
             await StartListenerAsync();
         }
 
