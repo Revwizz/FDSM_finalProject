@@ -1,12 +1,194 @@
-﻿<Window x:Class="FDMS.GroundTerminal.App.MainWindow"
+﻿<!--
+  FILE          : MainWindow.xaml
+  PROJECT       : SENG3020 - Flight Data Management System (FDMS)
+  PROGRAMMER    : Ritik Vyas
+  FIRST VERSION : 2026-12-03
+  DESCRIPTION   :
+    Layout of the ground terminal window, from the M1 wireframes: mode banner,
+    Live Data tab, Search tab and bottom bar. Every value is bound to MainViewModel.
+-->
+<Window x:Class="FDMS.GroundTerminal.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:FDMS.GroundTerminal.App"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="FDMS Ground Terminal" Width="1200" Height="780" MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
 
-    </Grid>
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:BindingProxy x:Key="Proxy" Data="{Binding}" />
+
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="Margin" Value="0,4,0,8" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <!-- Shown only in search mode -->
+        <Style x:Key="SearchModeOnly" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsLive}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+
+        <!-- Mode banner, always visible (REQ-GUI-020): green = live, orange = search -->
+        <Border DockPanel.Dock="Top" Padding="12,8">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="#E8710A" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsLive}" Value="True">
+                            <Setter Property="Background" Value="#2E7D32" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Go back to live" Margin="0"
+                        Command="{Binding ReturnToLiveCommand}" Style="{StaticResource SearchModeOnly}" />
+                <TextBlock Text="{Binding BannerText}" Foreground="White" FontSize="16" FontWeight="Bold"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Bottom bar: counters and database status -->
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock>
+                    <Run Text="Packets received:" /> <Run Text="{Binding PacketsReceived, Mode=OneWay}" />
+                    <Run Text="   Good:" /> <Run Text="{Binding GoodPackets, Mode=OneWay}" />
+                    <Run Text="   Bad (saved to error table):" /> <Run Text="{Binding BadPackets, Mode=OneWay}" />
+                </TextBlock>
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem Content="{Binding DatabaseStatusText}" />
+            <Separator />
+            <StatusBarItem>
+                <TextBlock Text="New packets are still being received and saved in the background."
+                           FontStyle="Italic" Style="{StaticResource SearchModeOnly}" />
+            </StatusBarItem>
+        </StatusBar>
+
+        <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}" Margin="8">
+
+            <!-- Live Data -->
+            <TabItem Header="Live Data">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock VerticalAlignment="Center" Margin="0,0,16,0">
+                            <Run Text="Listening on port" /> <Run Text="{Binding ListeningPort, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Text="Plane:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding PlaneFilterOptions}" SelectedItem="{Binding SelectedPlaneFilter}"
+                                  Width="140" Margin="0,0,16,0" />
+                        <Button Content="Pause live mode" Command="{Binding PauseLiveCommand}" />
+                        <Button Content="Clear" Command="{Binding ClearCommand}" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="1" Text="G-Force" FontWeight="Bold" Margin="0,8,0,0" />
+                    <DataGrid Grid.Row="2" ItemsSource="{Binding GForceRows}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Tail #" Binding="{Binding TailNumber}" />
+                            <DataGridTextColumn Header="Packet #" Binding="{Binding PacketSequence}" />
+                            <DataGridTextColumn Header="Timestamp" Binding="{Binding TelemetryTime, StringFormat='yyyy-MM-dd HH:mm:ss'}" />
+                            <DataGridTextColumn Header="Accel-X" Binding="{Binding AccelX}" />
+                            <DataGridTextColumn Header="Accel-Y" Binding="{Binding AccelY}" />
+                            <DataGridTextColumn Header="Accel-Z" Binding="{Binding AccelZ}" />
+                            <DataGridTextColumn Header="Weight" Binding="{Binding Weight}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <TextBlock Grid.Row="3" Text="Attitude" FontWeight="Bold" Margin="0,8,0,0" />
+                    <DataGrid Grid.Row="4" ItemsSource="{Binding AttitudeRows}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Tail #" Binding="{Binding TailNumber}" />
+                            <DataGridTextColumn Header="Packet #" Binding="{Binding PacketSequence}" />
+                            <DataGridTextColumn Header="Timestamp" Binding="{Binding TelemetryTime, StringFormat='yyyy-MM-dd HH:mm:ss'}" />
+                            <DataGridTextColumn Header="Altitude" Binding="{Binding Altitude}" />
+                            <DataGridTextColumn Header="Pitch" Binding="{Binding Pitch}" />
+                            <DataGridTextColumn Header="Bank" Binding="{Binding Bank}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Search -->
+            <TabItem Header="Search">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Tail #:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding TailNumbers}" SelectedItem="{Binding SelectedTailNumber}"
+                                  Width="120" Margin="0,0,16,0" />
+                        <TextBlock Text="From:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Text="{Binding FromText, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                                 Margin="0,0,16,0" ToolTip="yyyy-MM-dd HH:mm:ss" />
+                        <TextBlock Text="To:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBox Text="{Binding ToText, UpdateSourceTrigger=PropertyChanged}" Width="150"
+                                 Margin="0,0,16,0" ToolTip="yyyy-MM-dd HH:mm:ss" />
+                        <TextBlock Text="Show:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox ItemsSource="{Binding ShowOptions}" SelectedItem="{Binding ShowSelection}" Width="100" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Search" Command="{Binding SearchCommand}" IsDefault="True" />
+                        <Button Content="Reset" Command="{Binding ResetCommand}" />
+                        <Button Content="Export to .txt" Command="{Binding ExportCommand}" />
+                        <Button Content="Return to Live" Command="{Binding ReturnToLiveCommand}" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="2" Text="{Binding SearchMessage}" Margin="0,8,0,0" Foreground="#B3261E" />
+
+                    <DataGrid Grid.Row="3" ItemsSource="{Binding SearchResults}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="No." Binding="{Binding Number}" />
+                            <DataGridTextColumn Header="Tail #" Binding="{Binding Row.TailNumber}" />
+                            <DataGridTextColumn Header="Packet #" Binding="{Binding Row.PacketSequence}" />
+                            <DataGridTextColumn Header="Plane Timestamp" Binding="{Binding Row.TelemetryTime, StringFormat='yyyy-MM-dd HH:mm:ss'}" />
+                            <DataGridTextColumn Header="Accel-X" Binding="{Binding Row.AccelX}"
+                                Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Accel-Y" Binding="{Binding Row.AccelY}"
+                                Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Accel-Z" Binding="{Binding Row.AccelZ}"
+                                Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Weight" Binding="{Binding Row.Weight}"
+                                Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Altitude" Binding="{Binding Row.Altitude}"
+                                Visibility="{Binding Data.ShowAttitudeColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Pitch" Binding="{Binding Row.Pitch}"
+                                Visibility="{Binding Data.ShowAttitudeColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Bank" Binding="{Binding Row.Bank}"
+                                Visibility="{Binding Data.ShowAttitudeColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
+                            <DataGridTextColumn Header="Saved At" Binding="{Binding Row.StoredAt, StringFormat='yyyy-MM-dd HH:mm:ss.fff'}" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
 </Window>

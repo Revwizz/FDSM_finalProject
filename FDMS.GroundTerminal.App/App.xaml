@@ -1,9 +1,16 @@
-﻿<Application x:Class="FDMS.GroundTerminal.App.App"
+﻿<!--
+  FILE          : App.xaml
+  PROJECT       : SENG3020 - Flight Data Management System (FDMS)
+  PROGRAMMER    : Ritik Vyas
+  FIRST VERSION : 2026-12-03
+  DESCRIPTION   :
+    Application definition. No StartupUri: App.xaml.cs opens the window so
+    it can pass in the ViewModel.
+-->
+<Application x:Class="FDMS.GroundTerminal.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:FDMS.GroundTerminal.App"
-             StartupUri="MainWindow.xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
-         
+
     </Application.Resources>
 </Application>
