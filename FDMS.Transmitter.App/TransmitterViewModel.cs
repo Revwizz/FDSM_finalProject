@@ -84,9 +84,22 @@ namespace FDMS.Transmitter.App
         public int TotalLines
         {
             get { return totalLines; }
-            set { totalLines = value; OnPropertyChanged(nameof(TotalLines)); }
+            set { totalLines = value; OnPropertyChanged(nameof(TotalLines)); OnPropertyChanged(nameof(ProgressMaximum)); }
         }
+        public int ProgressMaximum
+        {
+            get
+            {
+                int maximum = 1;
 
+                if(totalLines > 0)
+                {
+                    maximum = totalLines;
+                }
+
+                return maximum;
+            }
+        }
         public int LinesProcessed
         {
             get { return linesProcessed; }

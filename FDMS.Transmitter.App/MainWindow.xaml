@@ -37,9 +37,9 @@
         <!-- Ground terminal address -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
             <TextBlock Text="Ground terminal IP:" Width="130" VerticalAlignment="Center" />
-            <TextBox Text="{Binding IpAddress, UpdateSourceTrigger=PropertyChanged}" Width="150" />
+            <TextBox Text="{Binding IpAddress}" Width="150" />
             <TextBlock Text="Port:" Margin="16,0,8,0" VerticalAlignment="Center" />
-            <TextBox Text="{Binding PortText, UpdateSourceTrigger=PropertyChanged}" Width="70" />
+            <TextBox Text="{Binding PortText}" Width="70" />
         </StackPanel>
 
         <!-- Start / Stop buttons and status text -->
@@ -51,14 +51,9 @@
 
         <StackPanel Grid.Row="4" Margin="0,0,0,8">
             <ProgressBar Height="18" Minimum="0"
-                         Maximum="{Binding TotalLines, Mode=OneWay}"
+                         Maximum="{Binding ProgressMaximum, Mode=OneWay}"
                          Value="{Binding LinesProcessed, Mode=OneWay}" />
-            <TextBlock Margin="0,4,0,0">
-                <Run Text="Line " />
-                <Run Text="{Binding LinesProcessed, Mode=OneWay}" />
-                <Run Text=" of " />
-                <Run Text="{Binding TotalLines, Mode=OneWay}" />
-            </TextBlock>
+            <TextBlock Margin="0,4,0,0"><Run Text="Line " /><Run Text="{Binding LinesProcessed, Mode=OneWay}" /><Run Text=" of " /><Run Text="{Binding TotalLines, Mode=OneWay}" /></TextBlock>
         </StackPanel>
 
         <!-- Last packets exactly as they were sent  -->
