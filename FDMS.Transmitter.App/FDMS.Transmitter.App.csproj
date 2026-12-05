@@ -12,5 +12,10 @@
     <ProjectReference Include="..\FDMS.Common\FDMS.Common.csproj" />
     <ProjectReference Include="..\FDMS.Transmitter.Core\FDMS.Transmitter.Core.csproj" />
   </ItemGroup>
-
+	
+  <ItemGroup>
+	  <None Update="appsettings.json">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	  </None>
+  </ItemGroup>
 </Project>

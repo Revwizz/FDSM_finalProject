@@ -5,8 +5,70 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:FDMS.Transmitter.App"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="FDMS Aircraft Transmission System" Height="450" Width="800">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Telemetry file: path box and Browse button -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <TextBlock Text="Telemetry file:" Width="130" VerticalAlignment="Center" />
+            <Button Content="Browse" DockPanel.Dock="Right" Width="90" Margin="8,0,0,0"
+                    Command="{Binding BrowseCommand}" />
+            <TextBox Text="{Binding FilePath, Mode=OneWay}" IsReadOnly="True" VerticalContentAlignment="Center" />
+        </DockPanel>
+
+        <!-- Tail number taken from the file name, and number of lines in the file -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="Tail number:" Width="130" />
+            <TextBlock Text="{Binding TailNumber}" FontWeight="Bold" Width="120" />
+            <TextBlock Text="Lines in file:" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding TotalLines}" FontWeight="Bold" />
+        </StackPanel>
+
+        <!-- Ground terminal address -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="Ground terminal IP:" Width="130" VerticalAlignment="Center" />
+            <TextBox Text="{Binding IpAddress}" Width="150" />
+            <TextBlock Text="Port:" Margin="16,0,8,0" VerticalAlignment="Center" />
+            <TextBox Text="{Binding PortText}" Width="70" />
+        </StackPanel>
+
+        <!-- Start / Stop buttons and status text -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="Start" Width="90" Command="{Binding StartCommand}" />
+            <Button Content="Stop" Width="90" Margin="8,0,0,0" Command="{Binding StopCommand}" />
+            <TextBlock Text="{Binding StatusText}" Margin="16,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="4" Margin="0,0,0,8">
+            <ProgressBar Height="18" Minimum="0"
+                         Maximum="{Binding ProgressMaximum, Mode=OneWay}"
+                         Value="{Binding LinesProcessed, Mode=OneWay}" />
+            <TextBlock Margin="0,4,0,0"><Run Text="Line " /><Run Text="{Binding LinesProcessed, Mode=OneWay}" /><Run Text=" of " /><Run Text="{Binding TotalLines, Mode=OneWay}" /></TextBlock>
+        </StackPanel>
+
+        <!-- Last packets exactly as they were sent  -->
+        <TextBlock Grid.Row="5" Text="Last packets sent:" Margin="0,0,0,4" />
+        <TextBox Grid.Row="6" Text="{Binding RecentPacketsText, Mode=OneWay}" IsReadOnly="True"
+                 FontFamily="Consolas" TextWrapping="NoWrap"
+                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" />
+
+        <!-- Bottom bar: packets sent and bad lines skipped -->
+        <StackPanel Grid.Row="7" Orientation="Horizontal" Margin="0,8,0,0">
+            <TextBlock Text="Packets sent:" Margin="0,0,6,0" />
+            <TextBlock Text="{Binding PacketsSent}" FontWeight="Bold" />
+            <TextBlock Text="Bad lines skipped:" Margin="24,0,6,0" />
+            <TextBlock Text="{Binding ErrorCount}" FontWeight="Bold" />
+        </StackPanel>
 
     </Grid>
 </Window>
