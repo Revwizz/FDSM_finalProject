@@ -1,92 +1,202 @@
-﻿using System.Globalization;
+/*
+ * FILE          : PacketSerializer.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using System.Globalization;
 
 namespace FDMS.Common
 {
-    // Class to build and parse telemetry packets
+    /*
+     * NAME    : PacketSerializer
+     * PURPOSE :
+     *     Builds FDMS packet strings and validates packet strings received by
+     *     the ground terminal.
+     */
     public static class PacketSerializer
     {
-        // Builds a telemetry packet string
+        private const int kPacketFieldCount = 4;
+        private const int kTailNumberFieldIndex = 0;
+        private const int kSequenceFieldIndex = 1;
+        private const int kDataFieldIndex = 2;
+        private const int kChecksumFieldIndex = 3;
+        private const int kMaxTailNumberLength = 10;
+
+        /*
+         * FUNCTION    : Build
+         * DESCRIPTION :
+         *     Builds a packet string in Tail;Sequence;Data;Checksum format.
+         * PARAMETERS :
+         *     TelemetryPacket packet : packet values to serialize
+         * RETURNS     :
+         *     string : serialized packet without a network line terminator
+         */
         public static string Build(TelemetryPacket packet)
         {
-            string sequenceNumber = packet.SequenceNumber.ToString(CultureInfo.InvariantCulture);
+            string sequenceNumber =
+                packet.SequenceNumber.ToString(
+                    CultureInfo.InvariantCulture);
 
-            string checksum = packet.Checksum.ToString(CultureInfo.InvariantCulture);
+            string checksum =
+                packet.Checksum.ToString(
+                    CultureInfo.InvariantCulture);
 
-            string separator = SharedSettings.PacketFieldSeparator.ToString();
+            string separator =
+                SharedSettings.PacketFieldSeparator.ToString();
 
-            string packetData = $"{packet.TailNumber}{separator}{sequenceNumber}{separator}{packet.Data}{separator}{checksum}";
+            string packetData =
+                packet.TailNumber +
+                separator +
+                sequenceNumber +
+                separator +
+                packet.Data +
+                separator +
+                checksum;
 
             return packetData;
         }
 
-        // Parses and validates all values in a telemetry packet
-        public static bool TryParse(string packetData, IChecksumCalculator checksumCalculator, out TelemetryPacket? packet, out string reason)
+        /*
+         * FUNCTION    : TryParse
+         * DESCRIPTION :
+         *     Parses a packet string and validates its structure, tail number,
+         *     sequence number, telemetry values, and checksum.
+         * PARAMETERS :
+         *     string packetData                    : packet text to validate
+         *     IChecksumCalculator checksumCalculator : checksum implementation
+         *     out TelemetryPacket? packet          : parsed packet on success
+         *     out string reason                    : rejection reason on failure
+         * RETURNS     :
+         *     bool : true when the complete packet is valid
+         */
+        public static bool TryParse(
+            string packetData,
+            IChecksumCalculator checksumCalculator,
+            out TelemetryPacket? packet,
+            out string reason)
         {
-            bool isValid = false;
+            bool isValid = true;
+
             packet = null;
             reason = string.Empty;
 
-            string cleanPacketData = packetData.TrimEnd('\r', '\n');
+            string tailNumber = string.Empty;
+            uint sequenceNumber = 0;
+            string data = string.Empty;
+            int checksum = 0;
+            TelemetryRecord? record = null;
 
-            string[] packetFields = cleanPacketData.Split(SharedSettings.PacketFieldSeparator);
+            string cleanPacketData =
+                packetData.TrimEnd(
+                    '\r',
+                    '\n');
 
-            if (packetFields.Length != 4)
+            string[] packetFields =
+                cleanPacketData.Split(
+                    SharedSettings.PacketFieldSeparator);
+
+            if (packetFields.Length != kPacketFieldCount)
             {
-                reason = "Packet does not contain exactly four fields";
-
-                return false;
+                isValid = false;
+                reason =
+                    "Packet does not contain exactly four fields";
             }
 
-            string tailNumber = packetFields[0];
-
-            if (string.IsNullOrWhiteSpace(tailNumber) || tailNumber.Length > 10)
+            if (isValid)
             {
-                reason = "Aircraft tail number is invalid";
+                tailNumber =
+                    packetFields[kTailNumberFieldIndex];
 
-                return false;
+                if (string.IsNullOrWhiteSpace(tailNumber) ||
+                    (tailNumber.Length > kMaxTailNumberLength))
+                {
+                    isValid = false;
+                    reason =
+                        "Aircraft tail number is invalid";
+                }
             }
 
-            bool isSequenceValid = uint.TryParse(packetFields[1], NumberStyles.None, CultureInfo.InvariantCulture, out uint sequenceNumber);
-
-            if (!isSequenceValid)
+            if (isValid)
             {
-                reason = "Packet sequence number is invalid";
+                bool isSequenceValid =
+                    uint.TryParse(
+                        packetFields[kSequenceFieldIndex],
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out sequenceNumber);
 
-                return false;
+                if (!isSequenceValid)
+                {
+                    isValid = false;
+                    reason =
+                        "Packet sequence number is invalid";
+                }
             }
 
-            string data = packetFields[2];
-
-            bool isChecksumValid = int.TryParse(packetFields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int checksum);
-
-            if (!isChecksumValid)
+            if (isValid)
             {
-                reason = "Checksum is invalid";
+                data =
+                    packetFields[kDataFieldIndex];
 
-                return false;
+                bool isChecksumValid =
+                    int.TryParse(
+                        packetFields[kChecksumFieldIndex],
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out checksum);
+
+                if (!isChecksumValid)
+                {
+                    isValid = false;
+                    reason =
+                        "Checksum is invalid";
+                }
             }
 
-            bool isDataValid = TelemetryRecord.TryParse(data, out TelemetryRecord? record);
-
-            if (!isDataValid || record == null)
+            if (isValid)
             {
-                reason = "Telemetry data does not contain nine readable values";
+                bool isDataValid =
+                    TelemetryRecord.TryParse(
+                        data,
+                        out record);
 
-                return false;
+                if (!isDataValid || (record == null))
+                {
+                    isValid = false;
+                    reason =
+                        "Telemetry data does not contain nine readable values";
+                }
             }
 
-            int calculatedChecksum = checksumCalculator.Calculate(record);
-
-            if (calculatedChecksum != checksum)
+            if (isValid && (record != null))
             {
-                reason = $"Checksum mismatch (got {checksum}, expected {calculatedChecksum})";
+                int calculatedChecksum =
+                    checksumCalculator.Calculate(
+                        record);
 
-                return false;
+                if (calculatedChecksum != checksum)
+                {
+                    isValid = false;
+                    reason =
+                        "Checksum mismatch (got " +
+                        checksum +
+                        ", expected " +
+                        calculatedChecksum +
+                        ")";
+                }
             }
 
-            packet = new TelemetryPacket(tailNumber, sequenceNumber, data, checksum);
-
-            isValid = true;
+            if (isValid)
+            {
+                packet =
+                    new TelemetryPacket(
+                        tailNumber,
+                        sequenceNumber,
+                        data,
+                        checksum);
+            }
 
             return isValid;
         }

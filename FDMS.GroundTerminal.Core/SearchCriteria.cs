@@ -1,14 +1,25 @@
-﻿namespace FDMS.GroundTerminal.Core
+/*
+ * FILE          : SearchCriteria.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+namespace FDMS.GroundTerminal.Core
 {
-    // Class to store criteria used when searching telemetry data
+    /*
+     * NAME    : SearchCriteria
+     * PURPOSE :
+     *     Stores the filters used when the ground terminal requests telemetry
+     *     search results from the repository.
+     */
     public class SearchCriteria
     {
-        private readonly string tailNumber;
-        private readonly DateTime fromTime;
-        private readonly DateTime toTime;
-        private readonly string dataType;
+        private readonly string tailNumber = string.Empty;
+        private readonly DateTime fromTime = default;
+        private readonly DateTime toTime = default;
+        private readonly string dataType = string.Empty;
 
-        // Properties to provide read-only access to search criteria
         public string TailNumber
         {
             get
@@ -41,8 +52,23 @@
             }
         }
 
-        // Constructor to initialize telemetry search criteria
-        public SearchCriteria(string tailNumber, DateTime fromTime, DateTime toTime, string dataType)
+        /*
+         * FUNCTION    : SearchCriteria
+         * DESCRIPTION :
+         *     Initializes one set of telemetry search criteria.
+         * PARAMETERS :
+         *     string tailNumber  : aircraft tail number filter
+         *     DateTime fromTime  : beginning of the search time range
+         *     DateTime toTime    : end of the search time range
+         *     string dataType    : requested telemetry data type
+         * RETURNS     :
+         *     None
+         */
+        public SearchCriteria(
+            string tailNumber,
+            DateTime fromTime,
+            DateTime toTime,
+            string dataType)
         {
             this.tailNumber = tailNumber;
             this.fromTime = fromTime;

@@ -1,17 +1,49 @@
-﻿using FDMS.Common;
+/*
+ * FILE          : TelemetryProcessorTests.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using FDMS.Common;
 using FDMS.GroundTerminal.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Threading.Channels;
 
 namespace FDMS.Tests
 {
-    // Tests for ground terminal telemetry processing
+    /*
+     * NAME    : TelemetryProcessorTests
+     * PURPOSE :
+     *     Verifies ground terminal packet processing, error preservation,
+     *     statistics updates, database recovery, cancellation, and database
+     *     connection status reporting.
+     */
     [TestClass]
     public class TelemetryProcessorTests
     {
-        // Tests that a valid packet is saved and counted as good
+        private const string kTailNumber = "C-CHEW";
+        private const string kSourceEndpoint = "127.0.0.1:5000";
+
+        private const string kValidData =
+            "2026-12-03,12:00:00,0.1,0.2,0.3,100," +
+            "1124.106079,0.022695,0.001006";
+
+        private const int kValidChecksum = 374;
+        private const int kCancellationDelayMs = 100;
+
+        /*
+         * FUNCTION    : ValidPacketSavesTelemetry
+         * DESCRIPTION :
+         *     Verifies that a valid packet is saved, counted as good, and
+         *     published through the TelemetryProcessed event.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public async Task ProcessValidPacket_SavesTelemetryAndUpdatesStatistics()
+        public async Task ValidPacketSavesTelemetry()
         {
             FakeTelemetryRepository repository =
                 new FakeTelemetryRepository();
@@ -28,25 +60,10 @@ namespace FDMS.Tests
                     statistics,
                     channel);
 
-            string data =
-                "2026-12-03,12:00:00,0.1,0.2,0.3,100,1124.106079,0.022695,0.001006";
-
-            TelemetryPacket packet =
-                new TelemetryPacket(
-                    "C-CHEW",
-                    1,
-                    data,
-                    374);
-
             ReceivedTelemetry receivedTelemetry =
-                new ReceivedTelemetry(
-                    "C-CHEW;1;" + data + ";374",
-                    packet,
-                    "127.0.0.1:5000",
-                    string.Empty);
+                CreateValidTelemetry(1);
 
-            bool eventRaised =
-                false;
+            bool eventRaised = false;
 
             processor.TelemetryProcessed +=
                 (processedPacket, processedRecord) =>
@@ -70,7 +87,7 @@ namespace FDMS.Tests
                 repository.ErrorSaveCount);
 
             Assert.AreEqual(
-                "C-CHEW",
+                kTailNumber,
                 repository.SavedTailNumber);
 
             Assert.AreEqual(
@@ -92,25 +109,34 @@ namespace FDMS.Tests
             Assert.IsTrue(
                 statistics.IsDatabaseConnected);
 
+            uint sequenceNumber = 0;
+
             bool found =
                 statistics.TryGetLastPacketNumber(
-                    "C-CHEW",
-                    out uint sequenceNumber);
+                    kTailNumber,
+                    out sequenceNumber);
 
-            Assert.IsTrue(
-                found);
+            Assert.IsTrue(found);
 
             Assert.AreEqual(
                 (uint)1,
                 sequenceNumber);
 
-            Assert.IsTrue(
-                eventRaised);
+            Assert.IsTrue(eventRaised);
         }
 
-        // Tests that an invalid packet is saved as an error
+        /*
+         * FUNCTION    : InvalidPacketSavesError
+         * DESCRIPTION :
+         *     Verifies that a structurally invalid packet is stored as an
+         *     error and counted as bad.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public async Task ProcessInvalidPacket_SavesErrorAndUpdatesStatistics()
+        public async Task InvalidPacketSavesError()
         {
             FakeTelemetryRepository repository =
                 new FakeTelemetryRepository();
@@ -131,7 +157,7 @@ namespace FDMS.Tests
                 new ReceivedTelemetry(
                     "broken packet",
                     null,
-                    "127.0.0.1:5000",
+                    kSourceEndpoint,
                     "Packet does not contain exactly four fields");
 
             await channel.Writer.WriteAsync(
@@ -154,7 +180,7 @@ namespace FDMS.Tests
                 repository.SavedRawPacket);
 
             Assert.AreEqual(
-                "127.0.0.1:5000",
+                kSourceEndpoint,
                 repository.SavedSourceEndpoint);
 
             Assert.AreEqual(
@@ -177,9 +203,18 @@ namespace FDMS.Tests
                 statistics.IsDatabaseConnected);
         }
 
-        // Tests that unreadable telemetry data is saved as an error
+        /*
+         * FUNCTION    : UnreadableDataSavesError
+         * DESCRIPTION :
+         *     Verifies that a packet with unreadable telemetry data is stored
+         *     as an error and counted as bad.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public async Task ProcessUnreadableTelemetry_SavesError()
+        public async Task UnreadableDataSavesError()
         {
             FakeTelemetryRepository repository =
                 new FakeTelemetryRepository();
@@ -198,16 +233,17 @@ namespace FDMS.Tests
 
             TelemetryPacket packet =
                 new TelemetryPacket(
-                    "C-CHEW",
+                    kTailNumber,
                     2,
                     "invalid telemetry data",
                     0);
 
             ReceivedTelemetry receivedTelemetry =
                 new ReceivedTelemetry(
-                    "C-CHEW;2;invalid telemetry data;0",
+                    kTailNumber +
+                    ";2;invalid telemetry data;0",
                     packet,
-                    "127.0.0.1:5000",
+                    kSourceEndpoint,
                     string.Empty);
 
             await channel.Writer.WriteAsync(
@@ -245,9 +281,19 @@ namespace FDMS.Tests
                 statistics.IsDatabaseConnected);
         }
 
-        // Tests that a packet is saved after a temporary database failure
+        /*
+         * FUNCTION    : DatabaseRecoverySavesPacket
+         * DESCRIPTION :
+         *     Verifies that a temporary database outage marks the database
+         *     disconnected and that a later successful save restores the
+         *     connected status.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public async Task ProcessValidPacket_DatabaseRecovers_EventuallySavesTelemetry()
+        public async Task DatabaseRecoverySavesPacket()
         {
             RecoveringTelemetryRepository repository =
                 new RecoveringTelemetryRepository();
@@ -264,22 +310,8 @@ namespace FDMS.Tests
                     statistics,
                     channel);
 
-            string data =
-                "2026-12-03,12:00:00,0.1,0.2,0.3,100,1124.106079,0.022695,0.001006";
-
-            TelemetryPacket packet =
-                new TelemetryPacket(
-                    "C-CHEW",
-                    1,
-                    data,
-                    374);
-
             ReceivedTelemetry receivedTelemetry =
-                new ReceivedTelemetry(
-                    "C-CHEW;1;" + data + ";374",
-                    packet,
-                    "127.0.0.1:5000",
-                    string.Empty);
+                CreateValidTelemetry(1);
 
             await channel.Writer.WriteAsync(
                 receivedTelemetry);
@@ -308,14 +340,22 @@ namespace FDMS.Tests
                 0,
                 statistics.BadPackets);
 
-            // Database should show connected again after recovery
             Assert.IsTrue(
                 statistics.IsDatabaseConnected);
         }
 
-        // Tests that an unexpected error does not stop processing later packets
+        /*
+         * FUNCTION    : UnexpectedErrorContinues
+         * DESCRIPTION :
+         *     Verifies that an unexpected error is preserved as an error
+         *     packet and does not prevent a later packet from being processed.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public async Task ProcessPackets_UnexpectedError_ContinuesWithNextPacket()
+        public async Task UnexpectedErrorContinues()
         {
             FailingPacketRepository repository =
                 new FailingPacketRepository();
@@ -332,36 +372,11 @@ namespace FDMS.Tests
                     statistics,
                     channel);
 
-            string data =
-                "2026-12-03,12:00:00,0.1,0.2,0.3,100,1124.106079,0.022695,0.001006";
-
-            TelemetryPacket firstPacket =
-                new TelemetryPacket(
-                    "C-CHEW",
-                    1,
-                    data,
-                    374);
-
-            TelemetryPacket secondPacket =
-                new TelemetryPacket(
-                    "C-CHEW",
-                    2,
-                    data,
-                    374);
-
             ReceivedTelemetry firstReceived =
-                new ReceivedTelemetry(
-                    "C-CHEW;1;" + data + ";374",
-                    firstPacket,
-                    "127.0.0.1:5000",
-                    string.Empty);
+                CreateValidTelemetry(1);
 
             ReceivedTelemetry secondReceived =
-                new ReceivedTelemetry(
-                    "C-CHEW;2;" + data + ";374",
-                    secondPacket,
-                    "127.0.0.1:5000",
-                    string.Empty);
+                CreateValidTelemetry(2);
 
             await channel.Writer.WriteAsync(
                 firstReceived);
@@ -401,25 +416,36 @@ namespace FDMS.Tests
                 1,
                 statistics.BadPackets);
 
+            uint sequenceNumber = 0;
+
             bool found =
                 statistics.TryGetLastPacketNumber(
-                    "C-CHEW",
-                    out uint sequenceNumber);
+                    kTailNumber,
+                    out sequenceNumber);
 
-            Assert.IsTrue(
-                found);
+            Assert.IsTrue(found);
 
             Assert.AreEqual(
                 (uint)2,
                 sequenceNumber);
         }
 
-        // Tests that database status becomes disconnected when the database remains unavailable
+        /*
+         * FUNCTION    : DatabaseOutageCanBeCancelled
+         * DESCRIPTION :
+         *     Verifies that processing can be cancelled when the database
+         *     remains unavailable and that the database status becomes
+         *     disconnected.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public async Task ProcessPackets_DatabaseStaysUnavailable_CanBeCancelled()
+        public async Task DatabaseOutageCanBeCancelled()
         {
-            UnavailableTelemetryRepository repository =
-                new UnavailableTelemetryRepository();
+            OfflineTelemetryRepository repository =
+                new OfflineTelemetryRepository();
 
             SessionStatistics statistics =
                 new SessionStatistics();
@@ -433,37 +459,22 @@ namespace FDMS.Tests
                     statistics,
                     channel);
 
-            string data =
-                "2026-12-03,12:00:00,0.1,0.2,0.3,100,1124.106079,0.022695,0.001006";
-
-            TelemetryPacket packet =
-                new TelemetryPacket(
-                    "C-CHEW",
-                    1,
-                    data,
-                    374);
-
             ReceivedTelemetry receivedTelemetry =
-                new ReceivedTelemetry(
-                    "C-CHEW;1;" + data + ";374",
-                    packet,
-                    "127.0.0.1:5000",
-                    string.Empty);
+                CreateValidTelemetry(1);
 
             await channel.Writer.WriteAsync(
                 receivedTelemetry);
 
-            using CancellationTokenSource cancellationTokenSource =
+            using CancellationTokenSource cancellationSource =
                 new CancellationTokenSource();
 
             Task processingTask =
                 processor.ProcessPacketsAsync(
-                    cancellationTokenSource.Token);
+                    cancellationSource.Token);
 
-            await Task.Delay(
-                100);
+            await Task.Delay(kCancellationDelayMs);
 
-            cancellationTokenSource.Cancel();
+            cancellationSource.Cancel();
 
             await processingTask;
 
@@ -482,12 +493,53 @@ namespace FDMS.Tests
             Assert.IsTrue(
                 repository.SaveAttemptCount >= 1);
 
-            // Database must show disconnected while it remains unavailable
             Assert.IsFalse(
                 statistics.IsDatabaseConnected);
         }
 
-        // Simple fake repository used only by these unit tests
+        /*
+         * FUNCTION    : CreateValidTelemetry
+         * DESCRIPTION :
+         *     Creates one valid ReceivedTelemetry object for processor tests.
+         * PARAMETERS :
+         *     uint sequenceNumber : sequence number for the test packet
+         * RETURNS     :
+         *     ReceivedTelemetry : valid received telemetry message
+         */
+        private static ReceivedTelemetry CreateValidTelemetry(
+            uint sequenceNumber)
+        {
+            TelemetryPacket packet =
+                new TelemetryPacket(
+                    kTailNumber,
+                    sequenceNumber,
+                    kValidData,
+                    kValidChecksum);
+
+            string rawPacket =
+                kTailNumber +
+                ";" +
+                sequenceNumber +
+                ";" +
+                kValidData +
+                ";" +
+                kValidChecksum;
+
+            ReceivedTelemetry receivedTelemetry =
+                new ReceivedTelemetry(
+                    rawPacket,
+                    packet,
+                    kSourceEndpoint,
+                    string.Empty);
+
+            return receivedTelemetry;
+        }
+
+        /*
+         * NAME    : FakeTelemetryRepository
+         * PURPOSE :
+         *     Provides an in-memory repository fake for normal processor tests.
+         */
         private class FakeTelemetryRepository : ITelemetryRepository
         {
             public int TelemetrySaveCount
@@ -532,62 +584,96 @@ namespace FDMS.Tests
                 private set;
             } = string.Empty;
 
+            /*
+             * FUNCTION    : SaveTelemetryAsync
+             * DESCRIPTION :
+             *     Records one telemetry save for verification by the test.
+             * PARAMETERS :
+             *     string tailNumber       : aircraft tail number
+             *     uint sequenceNumber     : packet sequence number
+             *     TelemetryRecord record  : telemetry record
+             * RETURNS     :
+             *     Task : completed asynchronous operation
+             */
             public Task SaveTelemetryAsync(
                 string tailNumber,
                 uint sequenceNumber,
                 TelemetryRecord record)
             {
                 TelemetrySaveCount++;
-
-                SavedTailNumber =
-                    tailNumber;
-
-                SavedSequenceNumber =
-                    sequenceNumber;
+                SavedTailNumber = tailNumber;
+                SavedSequenceNumber = sequenceNumber;
 
                 return Task.CompletedTask;
             }
 
+            /*
+             * FUNCTION    : SaveErrorPacketAsync
+             * DESCRIPTION :
+             *     Records one error save for verification by the test.
+             * PARAMETERS :
+             *     string rawPacket       : original packet text
+             *     string sourceEndpoint  : remote endpoint
+             *     string reason          : failure reason
+             * RETURNS     :
+             *     Task : completed asynchronous operation
+             */
             public Task SaveErrorPacketAsync(
                 string rawPacket,
                 string sourceEndpoint,
                 string reason)
             {
                 ErrorSaveCount++;
-
-                SavedRawPacket =
-                    rawPacket;
-
-                SavedSourceEndpoint =
-                    sourceEndpoint;
-
-                SavedErrorReason =
-                    reason;
+                SavedRawPacket = rawPacket;
+                SavedSourceEndpoint = sourceEndpoint;
+                SavedErrorReason = reason;
 
                 return Task.CompletedTask;
             }
 
+            /*
+             * FUNCTION    : SearchAsync
+             * DESCRIPTION :
+             *     Supplies an empty search result because search behavior is
+             *     outside these processor unit tests.
+             * PARAMETERS :
+             *     SearchCriteria criteria : unused test search criteria
+             * RETURNS     :
+             *     Task<List<TelemetryRow>> : empty telemetry row list
+             */
             public Task<List<TelemetryRow>> SearchAsync(
                 SearchCriteria criteria)
             {
                 List<TelemetryRow> results =
                     new List<TelemetryRow>();
 
-                return Task.FromResult(
-                    results);
+                return Task.FromResult(results);
             }
 
+            /*
+             * FUNCTION    : GetTailNumbersAsync
+             * DESCRIPTION :
+             *     Supplies an empty tail-number list for the repository fake.
+             * PARAMETERS :
+             *     None
+             * RETURNS     :
+             *     Task<List<string>> : empty tail-number list
+             */
             public Task<List<string>> GetTailNumbersAsync()
             {
                 List<string> tailNumbers =
                     new List<string>();
 
-                return Task.FromResult(
-                    tailNumbers);
+                return Task.FromResult(tailNumbers);
             }
         }
 
-        // Fake repository that fails once before recovering
+        /*
+         * NAME    : RecoveringTelemetryRepository
+         * PURPOSE :
+         *     Simulates one database availability failure followed by a
+         *     successful telemetry save.
+         */
         private class RecoveringTelemetryRepository : ITelemetryRepository
         {
             public int SaveAttemptCount
@@ -602,6 +688,18 @@ namespace FDMS.Tests
                 private set;
             }
 
+            /*
+             * FUNCTION    : SaveTelemetryAsync
+             * DESCRIPTION :
+             *     Fails the first save with DatabaseUnavailableException and
+             *     succeeds on the next attempt.
+             * PARAMETERS :
+             *     string tailNumber       : aircraft tail number
+             *     uint sequenceNumber     : packet sequence number
+             *     TelemetryRecord record  : telemetry record
+             * RETURNS     :
+             *     Task : completed operation after recovery
+             */
             public Task SaveTelemetryAsync(
                 string tailNumber,
                 uint sequenceNumber,
@@ -620,6 +718,17 @@ namespace FDMS.Tests
                 return Task.CompletedTask;
             }
 
+            /*
+             * FUNCTION    : SaveErrorPacketAsync
+             * DESCRIPTION :
+             *     Completes an error save for interface compatibility.
+             * PARAMETERS :
+             *     string rawPacket       : original packet text
+             *     string sourceEndpoint  : remote endpoint
+             *     string reason          : failure reason
+             * RETURNS     :
+             *     Task : completed asynchronous operation
+             */
             public Task SaveErrorPacketAsync(
                 string rawPacket,
                 string sourceEndpoint,
@@ -628,27 +737,48 @@ namespace FDMS.Tests
                 return Task.CompletedTask;
             }
 
+            /*
+             * FUNCTION    : SearchAsync
+             * DESCRIPTION :
+             *     Supplies an empty search result for the repository fake.
+             * PARAMETERS :
+             *     SearchCriteria criteria : unused test search criteria
+             * RETURNS     :
+             *     Task<List<TelemetryRow>> : empty telemetry row list
+             */
             public Task<List<TelemetryRow>> SearchAsync(
                 SearchCriteria criteria)
             {
                 List<TelemetryRow> results =
                     new List<TelemetryRow>();
 
-                return Task.FromResult(
-                    results);
+                return Task.FromResult(results);
             }
 
+            /*
+             * FUNCTION    : GetTailNumbersAsync
+             * DESCRIPTION :
+             *     Supplies an empty tail-number list for the repository fake.
+             * PARAMETERS :
+             *     None
+             * RETURNS     :
+             *     Task<List<string>> : empty tail-number list
+             */
             public Task<List<string>> GetTailNumbersAsync()
             {
                 List<string> tailNumbers =
                     new List<string>();
 
-                return Task.FromResult(
-                    tailNumbers);
+                return Task.FromResult(tailNumbers);
             }
         }
 
-        // Fake repository that fails the first packet with an unexpected error
+        /*
+         * NAME    : FailingPacketRepository
+         * PURPOSE :
+         *     Simulates an unexpected failure for the first packet and allows
+         *     later packets and error records to be stored.
+         */
         private class FailingPacketRepository : ITelemetryRepository
         {
             public int SaveAttemptCount
@@ -675,6 +805,18 @@ namespace FDMS.Tests
                 private set;
             }
 
+            /*
+             * FUNCTION    : SaveTelemetryAsync
+             * DESCRIPTION :
+             *     Throws an unexpected error for sequence one and saves later
+             *     sequence numbers.
+             * PARAMETERS :
+             *     string tailNumber       : aircraft tail number
+             *     uint sequenceNumber     : packet sequence number
+             *     TelemetryRecord record  : telemetry record
+             * RETURNS     :
+             *     Task : completed operation for successful packets
+             */
             public Task SaveTelemetryAsync(
                 string tailNumber,
                 uint sequenceNumber,
@@ -689,13 +831,22 @@ namespace FDMS.Tests
                 }
 
                 TelemetrySaveCount++;
-
-                SavedSequenceNumber =
-                    sequenceNumber;
+                SavedSequenceNumber = sequenceNumber;
 
                 return Task.CompletedTask;
             }
 
+            /*
+             * FUNCTION    : SaveErrorPacketAsync
+             * DESCRIPTION :
+             *     Records that a failed packet was preserved as an error.
+             * PARAMETERS :
+             *     string rawPacket       : original packet text
+             *     string sourceEndpoint  : remote endpoint
+             *     string reason          : failure reason
+             * RETURNS     :
+             *     Task : completed asynchronous operation
+             */
             public Task SaveErrorPacketAsync(
                 string rawPacket,
                 string sourceEndpoint,
@@ -706,28 +857,49 @@ namespace FDMS.Tests
                 return Task.CompletedTask;
             }
 
+            /*
+             * FUNCTION    : SearchAsync
+             * DESCRIPTION :
+             *     Supplies an empty search result for the repository fake.
+             * PARAMETERS :
+             *     SearchCriteria criteria : unused test search criteria
+             * RETURNS     :
+             *     Task<List<TelemetryRow>> : empty telemetry row list
+             */
             public Task<List<TelemetryRow>> SearchAsync(
                 SearchCriteria criteria)
             {
                 List<TelemetryRow> results =
                     new List<TelemetryRow>();
 
-                return Task.FromResult(
-                    results);
+                return Task.FromResult(results);
             }
 
+            /*
+             * FUNCTION    : GetTailNumbersAsync
+             * DESCRIPTION :
+             *     Supplies an empty tail-number list for the repository fake.
+             * PARAMETERS :
+             *     None
+             * RETURNS     :
+             *     Task<List<string>> : empty tail-number list
+             */
             public Task<List<string>> GetTailNumbersAsync()
             {
                 List<string> tailNumbers =
                     new List<string>();
 
-                return Task.FromResult(
-                    tailNumbers);
+                return Task.FromResult(tailNumbers);
             }
         }
 
-        // Fake repository that remains unavailable
-        private class UnavailableTelemetryRepository : ITelemetryRepository
+        /*
+         * NAME    : OfflineTelemetryRepository
+         * PURPOSE :
+         *     Simulates a database that remains unavailable for the duration
+         *     of a processor cancellation test.
+         */
+        private class OfflineTelemetryRepository : ITelemetryRepository
         {
             public int SaveAttemptCount
             {
@@ -735,6 +907,17 @@ namespace FDMS.Tests
                 private set;
             }
 
+            /*
+             * FUNCTION    : SaveTelemetryAsync
+             * DESCRIPTION :
+             *     Always reports the telemetry database as unavailable.
+             * PARAMETERS :
+             *     string tailNumber       : aircraft tail number
+             *     uint sequenceNumber     : packet sequence number
+             *     TelemetryRecord record  : telemetry record
+             * RETURNS     :
+             *     Task : this fake always throws before a Task is returned
+             */
             public Task SaveTelemetryAsync(
                 string tailNumber,
                 uint sequenceNumber,
@@ -746,6 +929,17 @@ namespace FDMS.Tests
                     "Database remains unavailable");
             }
 
+            /*
+             * FUNCTION    : SaveErrorPacketAsync
+             * DESCRIPTION :
+             *     Always reports the telemetry database as unavailable.
+             * PARAMETERS :
+             *     string rawPacket       : original packet text
+             *     string sourceEndpoint  : remote endpoint
+             *     string reason          : failure reason
+             * RETURNS     :
+             *     Task : this fake always throws before a Task is returned
+             */
             public Task SaveErrorPacketAsync(
                 string rawPacket,
                 string sourceEndpoint,
@@ -755,23 +949,39 @@ namespace FDMS.Tests
                     "Database remains unavailable");
             }
 
+            /*
+             * FUNCTION    : SearchAsync
+             * DESCRIPTION :
+             *     Supplies an empty search result for the repository fake.
+             * PARAMETERS :
+             *     SearchCriteria criteria : unused test search criteria
+             * RETURNS     :
+             *     Task<List<TelemetryRow>> : empty telemetry row list
+             */
             public Task<List<TelemetryRow>> SearchAsync(
                 SearchCriteria criteria)
             {
                 List<TelemetryRow> results =
                     new List<TelemetryRow>();
 
-                return Task.FromResult(
-                    results);
+                return Task.FromResult(results);
             }
 
+            /*
+             * FUNCTION    : GetTailNumbersAsync
+             * DESCRIPTION :
+             *     Supplies an empty tail-number list for the repository fake.
+             * PARAMETERS :
+             *     None
+             * RETURNS     :
+             *     Task<List<string>> : empty tail-number list
+             */
             public Task<List<string>> GetTailNumbersAsync()
             {
                 List<string> tailNumbers =
                     new List<string>();
 
-                return Task.FromResult(
-                    tailNumbers);
+                return Task.FromResult(tailNumbers);
             }
         }
     }

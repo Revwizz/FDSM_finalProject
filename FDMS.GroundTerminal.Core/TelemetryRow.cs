@@ -1,21 +1,31 @@
-﻿namespace FDMS.GroundTerminal.Core
+/*
+ * FILE          : TelemetryRow.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+namespace FDMS.GroundTerminal.Core
 {
-    // Class to represent one row of telemetry search results
+    /*
+     * NAME    : TelemetryRow
+     * PURPOSE :
+     *     Represents one telemetry row returned by a repository search.
+     */
     public class TelemetryRow
     {
-        private readonly string tailNumber;
-        private readonly uint packetSequence;
-        private readonly DateTime telemetryTime;
-        private readonly double accelX;
-        private readonly double accelY;
-        private readonly double accelZ;
-        private readonly double weight;
-        private readonly double altitude;
-        private readonly double pitch;
-        private readonly double bank;
-        private readonly DateTime storedAt;
+        private readonly string tailNumber = string.Empty;
+        private readonly uint packetSequence = 0;
+        private readonly DateTime telemetryTime = default;
+        private readonly double accelX = 0.0;
+        private readonly double accelY = 0.0;
+        private readonly double accelZ = 0.0;
+        private readonly double weight = 0.0;
+        private readonly double altitude = 0.0;
+        private readonly double pitch = 0.0;
+        private readonly double bank = 0.0;
+        private readonly DateTime storedAt = default;
 
-        // Properties to provide read-only access to telemetry search result values
         public string TailNumber
         {
             get
@@ -104,8 +114,37 @@
             }
         }
 
-        // Constructor to initialize one telemetry search result row
-        public TelemetryRow(string tailNumber, uint packetSequence, DateTime telemetryTime, double accelX, double accelY, double accelZ, double weight, double altitude, double pitch, double bank, DateTime storedAt)
+        /*
+         * FUNCTION    : TelemetryRow
+         * DESCRIPTION :
+         *     Initializes one telemetry search result row.
+         * PARAMETERS :
+         *     string tailNumber       : aircraft tail number
+         *     uint packetSequence     : packet sequence number
+         *     DateTime telemetryTime  : timestamp from the telemetry record
+         *     double accelX           : X-axis acceleration
+         *     double accelY           : Y-axis acceleration
+         *     double accelZ           : Z-axis acceleration
+         *     double weight           : aircraft weight
+         *     double altitude         : aircraft altitude
+         *     double pitch            : aircraft pitch
+         *     double bank             : aircraft bank
+         *     DateTime storedAt       : database storage timestamp
+         * RETURNS     :
+         *     None
+         */
+        public TelemetryRow(
+            string tailNumber,
+            uint packetSequence,
+            DateTime telemetryTime,
+            double accelX,
+            double accelY,
+            double accelZ,
+            double weight,
+            double altitude,
+            double pitch,
+            double bank,
+            DateTime storedAt)
         {
             this.tailNumber = tailNumber;
             this.packetSequence = packetSequence;

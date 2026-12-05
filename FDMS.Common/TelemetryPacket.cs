@@ -1,15 +1,25 @@
-﻿namespace FDMS.Common
+/*
+ * FILE          : TelemetryPacket.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+namespace FDMS.Common
 {
-    // Class to represent one telemetry packet sent between the transmitter and ground terminal
+    /*
+     * NAME    : TelemetryPacket
+     * PURPOSE :
+     *     Represents one telemetry packet exchanged between an aircraft
+     *     transmitter and the ground terminal.
+     */
     public class TelemetryPacket
     {
-        // Private fields to store the values that make up one telemetry packet
         private readonly string tailNumber = string.Empty;
         private readonly uint sequenceNumber = 0;
         private readonly string data = string.Empty;
         private readonly int checksum = 0;
 
-        // Properties to provide read-only access to the packet fields
         public string TailNumber
         {
             get
@@ -42,8 +52,23 @@
             }
         }
 
-        // Constructor to initialize one packet with its header, body, and checksum values
-        public TelemetryPacket(string tailNumber, uint sequenceNumber, string data, int checksum)
+        /*
+         * FUNCTION    : TelemetryPacket
+         * DESCRIPTION :
+         *     Initializes one telemetry packet.
+         * PARAMETERS :
+         *     string tailNumber       : aircraft tail number
+         *     uint sequenceNumber     : packet sequence number
+         *     string data             : comma-separated telemetry payload
+         *     int checksum            : checksum supplied with the packet
+         * RETURNS     :
+         *     None
+         */
+        public TelemetryPacket(
+            string tailNumber,
+            uint sequenceNumber,
+            string data,
+            int checksum)
         {
             this.tailNumber = tailNumber;
             this.sequenceNumber = sequenceNumber;

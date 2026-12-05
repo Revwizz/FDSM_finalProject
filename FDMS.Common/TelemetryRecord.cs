@@ -1,11 +1,38 @@
-﻿using System.Globalization;
+/*
+ * FILE          : TelemetryRecord.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using System.Globalization;
 
 namespace FDMS.Common
 {
-    // Class to represent one line of telemetry data as a TelemetryRecord object
+    /*
+     * NAME    : TelemetryRecord
+     * PURPOSE :
+     *     Represents one parsed line of aircraft telemetry data and provides
+     *     conversion from the comma-separated FDMS telemetry format.
+     */
     public class TelemetryRecord
     {
-        // Private fields to store the values from one line of telemetry data
+        private const int kTelemetryFieldCount = 9;
+        private const int kFieldCountWithTrailingEmpty = 10;
+
+        private const int kDateFieldIndex = 0;
+        private const int kTimeFieldIndex = 1;
+        private const int kAccelXFieldIndex = 2;
+        private const int kAccelYFieldIndex = 3;
+        private const int kAccelZFieldIndex = 4;
+        private const int kWeightFieldIndex = 5;
+        private const int kAltitudeFieldIndex = 6;
+        private const int kPitchFieldIndex = 7;
+        private const int kBankFieldIndex = 8;
+        private const int kTrailingEmptyFieldIndex = 9;
+
+        private const string kTimeFormat = "H:mm:ss";
+
         private readonly DateOnly date = default;
         private readonly TimeOnly time = default;
         private readonly double accelX = 0.0;
@@ -16,7 +43,6 @@ namespace FDMS.Common
         private readonly double pitch = 0.0;
         private readonly double bank = 0.0;
 
-        // Properties to provide read-only access to the telemetry fields
         public DateOnly Date
         {
             get
@@ -89,8 +115,33 @@ namespace FDMS.Common
             }
         }
 
-        // Constructor to initialize one telemetry record with values from a data line
-        public TelemetryRecord(DateOnly date, TimeOnly time, double accelX, double accelY, double accelZ, double weight, double altitude, double pitch, double bank)
+        /*
+         * FUNCTION    : TelemetryRecord
+         * DESCRIPTION :
+         *     Initializes one telemetry record with already parsed values.
+         * PARAMETERS :
+         *     DateOnly date       : telemetry date
+         *     TimeOnly time       : telemetry time
+         *     double accelX       : X-axis acceleration
+         *     double accelY       : Y-axis acceleration
+         *     double accelZ       : Z-axis acceleration
+         *     double weight       : aircraft weight
+         *     double altitude     : aircraft altitude
+         *     double pitch        : aircraft pitch
+         *     double bank         : aircraft bank
+         * RETURNS     :
+         *     None
+         */
+        public TelemetryRecord(
+            DateOnly date,
+            TimeOnly time,
+            double accelX,
+            double accelY,
+            double accelZ,
+            double weight,
+            double altitude,
+            double pitch,
+            double bank)
         {
             this.date = date;
             this.time = time;
@@ -103,48 +154,166 @@ namespace FDMS.Common
             this.bank = bank;
         }
 
-        // Converts telemetry data into a TelemetryRecord object
-        public static bool TryParse(string data, out TelemetryRecord? record)
+        /*
+         * FUNCTION    : TryParse
+         * DESCRIPTION :
+         *     Converts comma-separated telemetry data into a TelemetryRecord.
+         * PARAMETERS :
+         *     string data                 : telemetry data to parse
+         *     out TelemetryRecord? record : parsed record when successful
+         * RETURNS     :
+         *     bool : true when all nine telemetry fields are readable
+         */
+        public static bool TryParse(
+            string data,
+            out TelemetryRecord? record)
         {
             bool isValid = false;
             record = null;
 
-            string[] dataFields = data.Split(',', StringSplitOptions.TrimEntries);
+            string[] dataFields =
+                data.Split(
+                    ',',
+                    StringSplitOptions.TrimEntries);
 
-            if (dataFields.Length == 10 && dataFields[9] == string.Empty)
+            if ((dataFields.Length == kFieldCountWithTrailingEmpty) &&
+                (dataFields[kTrailingEmptyFieldIndex] == string.Empty))
             {
-                Array.Resize(ref dataFields, 9);
+                Array.Resize(
+                    ref dataFields,
+                    kTelemetryFieldCount);
             }
 
-            if (dataFields.Length == 9)
+            if (dataFields.Length == kTelemetryFieldCount)
             {
-                bool isDateValid = DateOnly.TryParse(dataFields[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date);
-
-                bool isTimeValid = TimeOnly.TryParseExact(dataFields[1], "H:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly time);
-
-                bool isAccelXValid = double.TryParse(dataFields[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double accelX);
-
-                bool isAccelYValid = double.TryParse(dataFields[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double accelY);
-
-                bool isAccelZValid = double.TryParse(dataFields[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double accelZ);
-
-                bool isWeightValid = double.TryParse(dataFields[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double weight);
-
-                bool isAltitudeValid = double.TryParse(dataFields[6], NumberStyles.Float, CultureInfo.InvariantCulture, out double altitude);
-
-                bool isPitchValid = double.TryParse(dataFields[7], NumberStyles.Float, CultureInfo.InvariantCulture, out double pitch);
-
-                bool isBankValid = double.TryParse(dataFields[8], NumberStyles.Float, CultureInfo.InvariantCulture, out double bank);
-
-                if (isDateValid && isTimeValid && isAccelXValid && isAccelYValid && isAccelZValid && isWeightValid && isAltitudeValid && isPitchValid && isBankValid)
-                {
-                    record = new TelemetryRecord(date, time, accelX, accelY, accelZ, weight, altitude, pitch, bank);
-
-                    isValid = true;
-                }
+                isValid =
+                    TryCreateRecord(
+                        dataFields,
+                        out record);
             }
 
             return isValid;
+        }
+
+        /*
+         * FUNCTION    : TryCreateRecord
+         * DESCRIPTION :
+         *     Parses each telemetry field and creates a record when all fields
+         *     contain valid values.
+         * PARAMETERS :
+         *     string[] dataFields          : nine telemetry field strings
+         *     out TelemetryRecord? record  : created record when successful
+         * RETURNS     :
+         *     bool : true when every telemetry field is valid
+         */
+        private static bool TryCreateRecord(
+            string[] dataFields,
+            out TelemetryRecord? record)
+        {
+            record = null;
+
+            DateOnly parsedDate = default;
+            TimeOnly parsedTime = default;
+
+            double parsedAccelX = 0.0;
+            double parsedAccelY = 0.0;
+            double parsedAccelZ = 0.0;
+            double parsedWeight = 0.0;
+            double parsedAltitude = 0.0;
+            double parsedPitch = 0.0;
+            double parsedBank = 0.0;
+
+            bool isDateValid =
+                DateOnly.TryParse(
+                    dataFields[kDateFieldIndex],
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out parsedDate);
+
+            bool isTimeValid =
+                TimeOnly.TryParseExact(
+                    dataFields[kTimeFieldIndex],
+                    kTimeFormat,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out parsedTime);
+
+            bool isAccelXValid =
+                double.TryParse(
+                    dataFields[kAccelXFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedAccelX);
+
+            bool isAccelYValid =
+                double.TryParse(
+                    dataFields[kAccelYFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedAccelY);
+
+            bool isAccelZValid =
+                double.TryParse(
+                    dataFields[kAccelZFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedAccelZ);
+
+            bool isWeightValid =
+                double.TryParse(
+                    dataFields[kWeightFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedWeight);
+
+            bool isAltitudeValid =
+                double.TryParse(
+                    dataFields[kAltitudeFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedAltitude);
+
+            bool isPitchValid =
+                double.TryParse(
+                    dataFields[kPitchFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedPitch);
+
+            bool isBankValid =
+                double.TryParse(
+                    dataFields[kBankFieldIndex],
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out parsedBank);
+
+            bool areFieldsValid =
+                isDateValid &&
+                isTimeValid &&
+                isAccelXValid &&
+                isAccelYValid &&
+                isAccelZValid &&
+                isWeightValid &&
+                isAltitudeValid &&
+                isPitchValid &&
+                isBankValid;
+
+            if (areFieldsValid)
+            {
+                record =
+                    new TelemetryRecord(
+                        parsedDate,
+                        parsedTime,
+                        parsedAccelX,
+                        parsedAccelY,
+                        parsedAccelZ,
+                        parsedWeight,
+                        parsedAltitude,
+                        parsedPitch,
+                        parsedBank);
+            }
+
+            return areFieldsValid;
         }
     }
 }

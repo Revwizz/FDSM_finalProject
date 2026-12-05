@@ -1,15 +1,37 @@
-﻿using FDMS.GroundTerminal.Core;
+/*
+ * FILE          : SessionStatisticsTests.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using FDMS.GroundTerminal.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FDMS.Tests
 {
-    // Tests for ground terminal session statistics
+    /*
+     * NAME    : SessionStatisticsTests
+     * PURPOSE :
+     *     Verifies packet counters, connected-aircraft tracking, packet
+     *     sequence tracking, and database connection status.
+     */
     [TestClass]
     public class SessionStatisticsTests
     {
-        // Tests that packet counters are updated correctly
+        private const string kTailNumber = "C-CHEW";
+
+        /*
+         * FUNCTION    : RecordPacketsUpdatesCounters
+         * DESCRIPTION :
+         *     Verifies received, good, and bad packet counters.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void RecordPackets_UpdatesCounters()
+        public void RecordPacketsUpdatesCounters()
         {
             SessionStatistics statistics =
                 new SessionStatistics();
@@ -33,18 +55,27 @@ namespace FDMS.Tests
                 statistics.BadPackets);
         }
 
-        // Tests that an aircraft is added only once
+        /*
+         * FUNCTION    : DuplicateAircraftNotAdded
+         * DESCRIPTION :
+         *     Verifies that the connected-aircraft set does not store the same
+         *     tail number more than once.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void AddConnectedAircraft_DoesNotAddDuplicateAircraft()
+        public void DuplicateAircraftNotAdded()
         {
             SessionStatistics statistics =
                 new SessionStatistics();
 
             statistics.AddConnectedAircraft(
-                "C-CHEW");
+                kTailNumber);
 
             statistics.AddConnectedAircraft(
-                "C-CHEW");
+                kTailNumber);
 
             Assert.AreEqual(
                 1,
@@ -58,75 +89,109 @@ namespace FDMS.Tests
                 aircraft.Count);
 
             Assert.AreEqual(
-                "C-CHEW",
+                kTailNumber,
                 aircraft[0]);
         }
 
-        // Tests that a connected aircraft can be removed
+        /*
+         * FUNCTION    : ConnectedAircraftCanBeRemoved
+         * DESCRIPTION :
+         *     Verifies that a connected aircraft can be removed.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void RemoveConnectedAircraft_RemovesAircraft()
+        public void ConnectedAircraftCanBeRemoved()
         {
             SessionStatistics statistics =
                 new SessionStatistics();
 
             statistics.AddConnectedAircraft(
-                "C-CHEW");
+                kTailNumber);
 
             statistics.RemoveConnectedAircraft(
-                "C-CHEW");
+                kTailNumber);
 
             Assert.AreEqual(
                 0,
                 statistics.ConnectedAircraftCount);
         }
 
-        // Tests that the latest sequence number is stored
+        /*
+         * FUNCTION    : LastPacketNumberIsStored
+         * DESCRIPTION :
+         *     Verifies that the latest packet sequence number is stored.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void UpdateLastPacketNumber_StoresSequenceNumber()
+        public void LastPacketNumberIsStored()
         {
             SessionStatistics statistics =
                 new SessionStatistics();
 
             statistics.UpdateLastPacketNumber(
-                "C-CHEW",
+                kTailNumber,
                 25);
+
+            uint sequenceNumber = 0;
 
             bool found =
                 statistics.TryGetLastPacketNumber(
-                    "C-CHEW",
-                    out uint sequenceNumber);
+                    kTailNumber,
+                    out sequenceNumber);
 
-            Assert.IsTrue(
-                found);
+            Assert.IsTrue(found);
 
             Assert.AreEqual(
                 (uint)25,
                 sequenceNumber);
         }
 
-        // Tests that an unknown aircraft has no stored sequence number
+        /*
+         * FUNCTION    : UnknownAircraftReturnsFalse
+         * DESCRIPTION :
+         *     Verifies that an unknown tail number has no stored sequence.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void TryGetLastPacketNumber_UnknownAircraftReturnsFalse()
+        public void UnknownAircraftReturnsFalse()
         {
             SessionStatistics statistics =
                 new SessionStatistics();
 
+            uint sequenceNumber = 0;
+
             bool found =
                 statistics.TryGetLastPacketNumber(
-                    "C-CHEW",
-                    out uint sequenceNumber);
+                    kTailNumber,
+                    out sequenceNumber);
 
-            Assert.IsFalse(
-                found);
+            Assert.IsFalse(found);
 
             Assert.AreEqual(
                 (uint)0,
                 sequenceNumber);
         }
 
-        // Tests that database connection status can be updated
+        /*
+         * FUNCTION    : DatabaseStatusCanBeUpdated
+         * DESCRIPTION :
+         *     Verifies that database connection status changes are stored.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void SetDatabaseConnected_UpdatesDatabaseStatus()
+        public void DatabaseStatusCanBeUpdated()
         {
             SessionStatistics statistics =
                 new SessionStatistics();

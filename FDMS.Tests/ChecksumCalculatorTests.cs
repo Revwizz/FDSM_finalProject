@@ -1,49 +1,131 @@
-﻿using FDMS.Common;
+/*
+ * FILE          : ChecksumCalculatorTests.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using FDMS.Common;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FDMS.Tests
 {
-    // Tests for the telemetry checksum calculator
+    /*
+     * NAME    : ChecksumCalculatorTests
+     * PURPOSE :
+     *     Verifies checksum calculations required by the FDMS packet format.
+     */
     [TestClass]
     public class ChecksumCalculatorTests
     {
-        // Tests the checksum using the specification example
+        private const int kSpecificationChecksum = 374;
+        private const int kChewChecksum = 1329;
+        private const int kNegativeChecksum = -1;
+
+        /*
+         * FUNCTION    : SpecificationChecksumIs374
+         * DESCRIPTION :
+         *     Verifies the checksum using the specification example values.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void Calculate_SpecificationExample_Returns374()
+        public void SpecificationChecksumIs374()
         {
-            ChecksumCalculator calculator = new ChecksumCalculator();
+            ChecksumCalculator calculator =
+                new ChecksumCalculator();
 
-            TelemetryRecord record = new TelemetryRecord(new DateOnly(2026, 1, 1), new TimeOnly(0, 0, 0), 0.0, 0.0, 0.0, 0.0, 1124.106079, 0.022695, 0.001006);
+            TelemetryRecord record =
+                new TelemetryRecord(
+                    new DateOnly(2026, 1, 1),
+                    new TimeOnly(0, 0, 0),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1124.106079,
+                    0.022695,
+                    0.001006);
 
-            int checksum = calculator.Calculate(record);
+            int checksum =
+                calculator.Calculate(record);
 
-            Assert.AreEqual(374, checksum);
+            Assert.AreEqual(
+                kSpecificationChecksum,
+                checksum);
         }
 
-        // Tests the checksum using the first C-CHEW telemetry line
+        /*
+         * FUNCTION    : ChewFirstLineReturns1329
+         * DESCRIPTION :
+         *     Verifies the checksum using the first C-CHEW telemetry line.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void Calculate_ChewFirstLine_Returns1329()
+        public void ChewFirstLineReturns1329()
         {
-            ChecksumCalculator calculator = new ChecksumCalculator();
+            ChecksumCalculator calculator =
+                new ChecksumCalculator();
 
-            TelemetryRecord record = new TelemetryRecord(new DateOnly(2026, 9, 5), new TimeOnly(9, 40, 57), 0.0, 0.0, 0.0, 0.0, 3987.080566, -0.072016, -0.006201);
+            TelemetryRecord record =
+                new TelemetryRecord(
+                    new DateOnly(2026, 9, 5),
+                    new TimeOnly(9, 40, 57),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    3987.080566,
+                    -0.072016,
+                    -0.006201);
 
-            int checksum = calculator.Calculate(record);
+            int checksum =
+                calculator.Calculate(record);
 
-            Assert.AreEqual(1329, checksum);
+            Assert.AreEqual(
+                kChewChecksum,
+                checksum);
         }
 
-        // Tests that a negative checksum is truncated toward zero
+        /*
+         * FUNCTION    : NegativeValueTruncatesToZero
+         * DESCRIPTION :
+         *     Verifies that a negative fractional checksum is truncated toward
+         *     zero when converted to an integer.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         [TestMethod]
-        public void Calculate_NegativeValue_TruncatesTowardZero()
+        public void NegativeValueTruncatesToZero()
         {
-            ChecksumCalculator calculator = new ChecksumCalculator();
+            ChecksumCalculator calculator =
+                new ChecksumCalculator();
 
-            TelemetryRecord record = new TelemetryRecord(new DateOnly(2026, 1, 1), new TimeOnly(0, 0, 0), 0.0, 0.0, 0.0, 0.0, 1.0, -5.0, -0.5);
+            TelemetryRecord record =
+                new TelemetryRecord(
+                    new DateOnly(2026, 1, 1),
+                    new TimeOnly(0, 0, 0),
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    -5.0,
+                    -0.5);
 
-            int checksum = calculator.Calculate(record);
+            int checksum =
+                calculator.Calculate(record);
 
-            Assert.AreEqual(-1, checksum);
+            Assert.AreEqual(
+                kNegativeChecksum,
+                checksum);
         }
     }
 }

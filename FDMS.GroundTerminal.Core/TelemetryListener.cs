@@ -1,11 +1,24 @@
-﻿using FDMS.Common;
+/*
+ * FILE          : TelemetryListener.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using FDMS.Common;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
 
 namespace FDMS.GroundTerminal.Core
 {
-    // Class to listen for telemetry connections from aircraft transmitters
+    /*
+     * NAME    : TelemetryListener
+     * PURPOSE :
+     *     Accepts TCP connections from aircraft transmitters, validates each
+     *     line-oriented packet, and places received telemetry into the shared
+     *     processing channel.
+     */
     public class TelemetryListener
     {
         private readonly TcpListener tcpListener;
@@ -15,16 +28,44 @@ namespace FDMS.GroundTerminal.Core
 
         private bool isListening = false;
 
-        // Constructor to initialize the listener with a network port and packet channel
-        public TelemetryListener(int port, Channel<ReceivedTelemetry> packetChannel, SessionStatistics sessionStatistics, IChecksumCalculator checksumCalculator)
+        /*
+         * FUNCTION    : TelemetryListener
+         * DESCRIPTION :
+         *     Initializes the TCP listener and its processing dependencies.
+         * PARAMETERS :
+         *     int port                            : TCP listening port
+         *     Channel<ReceivedTelemetry> packetChannel : packet channel
+         *     SessionStatistics sessionStatistics : shared session statistics
+         *     IChecksumCalculator checksumCalculator : checksum implementation
+         * RETURNS     :
+         *     None
+         */
+        public TelemetryListener(
+            int port,
+            Channel<ReceivedTelemetry> packetChannel,
+            SessionStatistics sessionStatistics,
+            IChecksumCalculator checksumCalculator)
         {
-            tcpListener = new TcpListener(IPAddress.Any, port);
+            tcpListener =
+                new TcpListener(
+                    IPAddress.Any,
+                    port);
+
             this.packetChannel = packetChannel;
             this.sessionStatistics = sessionStatistics;
             this.checksumCalculator = checksumCalculator;
         }
 
-        // Starts listening for transmitter connections
+        /*
+         * FUNCTION    : StartListeningAsync
+         * DESCRIPTION :
+         *     Starts the TCP listener and accepts aircraft connections until
+         *     StopListening is called.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     Task : asynchronous listener operation
+         */
         public async Task StartListeningAsync()
         {
             tcpListener.Start();
@@ -37,7 +78,7 @@ namespace FDMS.GroundTerminal.Core
                     TcpClient client =
                         await tcpListener.AcceptTcpClientAsync();
 
-                    // Start handling this client without waiting for it to finish
+                    // Handle each transmitter independently so new clients can connect.
                     _ = HandleClientAsync(client);
                 }
                 catch (SocketException)
@@ -57,7 +98,16 @@ namespace FDMS.GroundTerminal.Core
             }
         }
 
-        // Handles one connected transmitter
+        /*
+         * FUNCTION    : HandleClientAsync
+         * DESCRIPTION :
+         *     Reads newline-delimited packets from one connected transmitter
+         *     and writes each result to the processing channel.
+         * PARAMETERS :
+         *     TcpClient client : connected aircraft transmitter
+         * RETURNS     :
+         *     Task : asynchronous client handling operation
+         */
         private async Task HandleClientAsync(TcpClient client)
         {
             string tailNumber = string.Empty;
@@ -66,60 +116,108 @@ namespace FDMS.GroundTerminal.Core
             {
                 using (client)
                 {
-                    NetworkStream networkStream = client.GetStream();
+                    NetworkStream networkStream =
+                        client.GetStream();
 
-                    using (StreamReader reader = new StreamReader(networkStream))
+                    using (StreamReader reader =
+                        new StreamReader(networkStream))
                     {
                         string? packetData = null;
 
-                        while ((packetData = await reader.ReadLineAsync()) != null)
+                        while ((packetData =
+                            await reader.ReadLineAsync()) != null)
                         {
-                            bool isPacketValid = PacketSerializer.TryParse(packetData, checksumCalculator, out TelemetryPacket? packet, out string parseError);
+                            TelemetryPacket? packet = null;
+                            string parseError = string.Empty;
 
-                            string sourceEndpoint = string.Empty;
+                            bool isPacketValid =
+                                PacketSerializer.TryParse(
+                                    packetData,
+                                    checksumCalculator,
+                                    out packet,
+                                    out parseError);
 
-                            if (client.Client.RemoteEndPoint != null)
+                            string sourceEndpoint =
+                                GetSourceEndpoint(client);
+
+                            if (isPacketValid &&
+                                (packet != null) &&
+                                (tailNumber == string.Empty))
                             {
-                                string? endpointText = client.Client.RemoteEndPoint.ToString();
+                                tailNumber =
+                                    packet.TailNumber;
 
-                                if (endpointText != null)
-                                {
-                                    sourceEndpoint = endpointText;
-                                }
+                                sessionStatistics.AddConnectedAircraft(
+                                    tailNumber);
                             }
 
-                            if (isPacketValid && packet != null && tailNumber == string.Empty)
-                            {
-                                tailNumber = packet.TailNumber;
+                            ReceivedTelemetry receivedTelemetry =
+                                new ReceivedTelemetry(
+                                    packetData,
+                                    packet,
+                                    sourceEndpoint,
+                                    parseError);
 
-                                sessionStatistics.AddConnectedAircraft(tailNumber);
-                            }
-
-                            ReceivedTelemetry receivedTelemetry = new ReceivedTelemetry(packetData, packet, sourceEndpoint, parseError);
-
-                            await packetChannel.Writer.WriteAsync(receivedTelemetry);
+                            await packetChannel.Writer.WriteAsync(
+                                receivedTelemetry);
                         }
                     }
                 }
             }
             catch (IOException)
             {
-                // Client connection ended unexpectedly
+                // The transmitter connection ended unexpectedly.
             }
             catch (SocketException)
             {
-                // Client socket connection ended unexpectedly
+                // The transmitter socket connection ended unexpectedly.
             }
             finally
             {
                 if (tailNumber != string.Empty)
                 {
-                    sessionStatistics.RemoveConnectedAircraft(tailNumber);
+                    sessionStatistics.RemoveConnectedAircraft(
+                        tailNumber);
                 }
             }
         }
 
-        // Stops listening for transmitter connections
+        /*
+         * FUNCTION    : GetSourceEndpoint
+         * DESCRIPTION :
+         *     Converts the remote endpoint of a connected client to text.
+         * PARAMETERS :
+         *     TcpClient client : connected aircraft transmitter
+         * RETURNS     :
+         *     string : remote endpoint text or an empty string when unavailable
+         */
+        private static string GetSourceEndpoint(TcpClient client)
+        {
+            string sourceEndpoint = string.Empty;
+
+            if (client.Client.RemoteEndPoint != null)
+            {
+                string? endpointText =
+                    client.Client.RemoteEndPoint.ToString();
+
+                if (endpointText != null)
+                {
+                    sourceEndpoint = endpointText;
+                }
+            }
+
+            return sourceEndpoint;
+        }
+
+        /*
+         * FUNCTION    : StopListening
+         * DESCRIPTION :
+         *     Stops accepting new transmitter connections.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         public void StopListening()
         {
             isListening = false;

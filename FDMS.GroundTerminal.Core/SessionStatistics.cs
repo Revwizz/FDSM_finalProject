@@ -1,6 +1,18 @@
-﻿namespace FDMS.GroundTerminal.Core
+/*
+ * FILE          : SessionStatistics.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+namespace FDMS.GroundTerminal.Core
 {
-    // Class to store statistics for the current ground terminal session
+    /*
+     * NAME    : SessionStatistics
+     * PURPOSE :
+     *     Stores thread-safe statistics and status values for the current
+     *     ground terminal session.
+     */
     public class SessionStatistics
     {
         private int receivedPackets = 0;
@@ -18,7 +30,6 @@
         private readonly object syncLock =
             new object();
 
-        // Properties to provide read-only access to packet statistics
         public int ReceivedPackets
         {
             get
@@ -63,7 +74,6 @@
             }
         }
 
-        // Indicates whether the telemetry database is currently available
         public bool IsDatabaseConnected
         {
             get
@@ -75,7 +85,15 @@
             }
         }
 
-        // Increases the total number of received packets
+        /*
+         * FUNCTION    : RecordReceivedPacket
+         * DESCRIPTION :
+         *     Increases the total number of packets received in this session.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         public void RecordReceivedPacket()
         {
             lock (syncLock)
@@ -84,7 +102,15 @@
             }
         }
 
-        // Increases the total number of good packets
+        /*
+         * FUNCTION    : RecordGoodPacket
+         * DESCRIPTION :
+         *     Increases the total number of valid packets in this session.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         public void RecordGoodPacket()
         {
             lock (syncLock)
@@ -93,7 +119,15 @@
             }
         }
 
-        // Increases the total number of bad packets
+        /*
+         * FUNCTION    : RecordBadPacket
+         * DESCRIPTION :
+         *     Increases the total number of rejected packets in this session.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
         public void RecordBadPacket()
         {
             lock (syncLock)
@@ -102,39 +136,74 @@
             }
         }
 
-        // Records an aircraft as connected
-        public void AddConnectedAircraft(
-            string tailNumber)
+        /*
+         * FUNCTION    : AddConnectedAircraft
+         * DESCRIPTION :
+         *     Adds an aircraft tail number to the connected-aircraft set.
+         * PARAMETERS :
+         *     string tailNumber : aircraft tail number
+         * RETURNS     :
+         *     None
+         */
+        public void AddConnectedAircraft(string tailNumber)
         {
             lock (syncLock)
             {
-                connectedAircraft.Add(
-                    tailNumber);
+                connectedAircraft.Add(tailNumber);
             }
         }
 
-        // Removes an aircraft from the connected aircraft list
-        public void RemoveConnectedAircraft(
-            string tailNumber)
+        /*
+         * FUNCTION    : RemoveConnectedAircraft
+         * DESCRIPTION :
+         *     Removes an aircraft tail number from the connected-aircraft set.
+         * PARAMETERS :
+         *     string tailNumber : aircraft tail number
+         * RETURNS     :
+         *     None
+         */
+        public void RemoveConnectedAircraft(string tailNumber)
         {
             lock (syncLock)
             {
-                connectedAircraft.Remove(
-                    tailNumber);
+                connectedAircraft.Remove(tailNumber);
             }
         }
 
-        // Gets the currently connected aircraft
+        /*
+         * FUNCTION    : GetConnectedAircraft
+         * DESCRIPTION :
+         *     Returns a copy of the currently connected aircraft tail numbers.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     List<string> : connected aircraft tail numbers
+         */
         public List<string> GetConnectedAircraft()
         {
+            List<string> aircraft =
+                new List<string>();
+
             lock (syncLock)
             {
-                return new List<string>(
-                    connectedAircraft);
+                aircraft =
+                    new List<string>(
+                        connectedAircraft);
             }
+
+            return aircraft;
         }
 
-        // Stores the latest packet sequence number for an aircraft
+        /*
+         * FUNCTION    : UpdateLastPacketNumber
+         * DESCRIPTION :
+         *     Stores the latest accepted sequence number for an aircraft.
+         * PARAMETERS :
+         *     string tailNumber       : aircraft tail number
+         *     uint sequenceNumber     : latest packet sequence number
+         * RETURNS     :
+         *     None
+         */
         public void UpdateLastPacketNumber(
             string tailNumber,
             uint sequenceNumber)
@@ -146,22 +215,45 @@
             }
         }
 
-        // Gets the latest packet sequence number for an aircraft
+        /*
+         * FUNCTION    : TryGetLastPacketNumber
+         * DESCRIPTION :
+         *     Attempts to retrieve the latest accepted sequence number for an
+         *     aircraft.
+         * PARAMETERS :
+         *     string tailNumber        : aircraft tail number
+         *     out uint sequenceNumber  : latest stored sequence number
+         * RETURNS     :
+         *     bool : true when a sequence number is stored for the aircraft
+         */
         public bool TryGetLastPacketNumber(
             string tailNumber,
             out uint sequenceNumber)
         {
+            bool wasFound = false;
+            sequenceNumber = 0;
+
             lock (syncLock)
             {
-                return lastPacketNumbers.TryGetValue(
-                    tailNumber,
-                    out sequenceNumber);
+                wasFound =
+                    lastPacketNumbers.TryGetValue(
+                        tailNumber,
+                        out sequenceNumber);
             }
+
+            return wasFound;
         }
 
-        // Updates the current database connection status
-        public void SetDatabaseConnected(
-            bool isConnected)
+        /*
+         * FUNCTION    : SetDatabaseConnected
+         * DESCRIPTION :
+         *     Updates the current telemetry database connection status.
+         * PARAMETERS :
+         *     bool isConnected : true when the database is available
+         * RETURNS     :
+         *     None
+         */
+        public void SetDatabaseConnected(bool isConnected)
         {
             lock (syncLock)
             {

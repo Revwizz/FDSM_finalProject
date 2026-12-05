@@ -1,11 +1,27 @@
-﻿using FDMS.Common;
+/*
+ * FILE          : TelemetryProcessor.cs
+ * PROJECT       : SENG3020 - Group 10 - Milestone 2 - Flight Data Management System
+ * PROGRAMMER    : Donggyu Kim
+ * FIRST VERSION : 2026-12-03
+ */
+
+using FDMS.Common;
 using System.Threading.Channels;
 
 namespace FDMS.GroundTerminal.Core
 {
-    // Class to process telemetry packets received by the ground terminal
+    /*
+     * NAME    : TelemetryProcessor
+     * PURPOSE :
+     *     Processes telemetry messages in arrival order, records session
+     *     statistics, saves valid and invalid packets through the repository,
+     *     and preserves packets while the database is temporarily unavailable.
+     */
     public class TelemetryProcessor
     {
+        private const int kDatabaseRetryDelayMs = 1000;
+        private const int kMaxDatabaseRetryAttempts = 3;
+
         private readonly ITelemetryRepository telemetryRepository;
         private readonly SessionStatistics sessionStatistics;
         private readonly Channel<ReceivedTelemetry> packetChannel;
@@ -13,29 +29,42 @@ namespace FDMS.GroundTerminal.Core
         private readonly Queue<ReceivedTelemetry> pendingPackets =
             new Queue<ReceivedTelemetry>();
 
-        private const int DatabaseRetryDelayMilliseconds = 1000;
-        private const int MaximumDatabaseRetryAttempts = 3;
+        public event Action<TelemetryPacket, TelemetryRecord>?
+            TelemetryProcessed;
 
-        // Event to notify subscribers when valid telemetry has been processed
-        public event Action<TelemetryPacket, TelemetryRecord>? TelemetryProcessed;
-
-        // Constructor to initialize the telemetry processor
+        /*
+         * FUNCTION    : TelemetryProcessor
+         * DESCRIPTION :
+         *     Initializes the processor with its repository, shared statistics,
+         *     and incoming telemetry channel.
+         * PARAMETERS :
+         *     ITelemetryRepository telemetryRepository : data-access contract
+         *     SessionStatistics sessionStatistics      : shared session state
+         *     Channel<ReceivedTelemetry> packetChannel : incoming messages
+         * RETURNS     :
+         *     None
+         */
         public TelemetryProcessor(
             ITelemetryRepository telemetryRepository,
             SessionStatistics sessionStatistics,
             Channel<ReceivedTelemetry> packetChannel)
         {
-            this.telemetryRepository =
-                telemetryRepository;
-
-            this.sessionStatistics =
-                sessionStatistics;
-
-            this.packetChannel =
-                packetChannel;
+            this.telemetryRepository = telemetryRepository;
+            this.sessionStatistics = sessionStatistics;
+            this.packetChannel = packetChannel;
         }
 
-        // Processes telemetry messages from the packet channel
+        /*
+         * FUNCTION    : ProcessPacketsAsync
+         * DESCRIPTION :
+         *     Moves received messages to a FIFO pending queue and processes the
+         *     oldest message first. Packets remain queued during database
+         *     outages and processing can be cancelled during application exit.
+         * PARAMETERS :
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task : asynchronous packet-processing operation
+         */
         public async Task ProcessPacketsAsync(
             CancellationToken cancellationToken = default)
         {
@@ -43,20 +72,8 @@ namespace FDMS.GroundTerminal.Core
             {
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    // Move newly received packets into the pending queue
-                    while (packetChannel.Reader.TryRead(
-                        out ReceivedTelemetry? newPacket))
-                    {
-                        if (newPacket != null)
-                        {
-                            sessionStatistics.RecordReceivedPacket();
+                    QueueReceivedPackets();
 
-                            pendingPackets.Enqueue(
-                                newPacket);
-                        }
-                    }
-
-                    // Wait for a new packet when there is nothing to process
                     if (pendingPackets.Count == 0)
                     {
                         bool hasMorePackets =
@@ -67,117 +84,98 @@ namespace FDMS.GroundTerminal.Core
                         {
                             break;
                         }
-
-                        continue;
-                    }
-
-                    // Always process the oldest packet first
-                    ReceivedTelemetry receivedTelemetry =
-                        pendingPackets.Peek();
-
-                    bool wasProcessed =
-                        await ProcessTelemetryAsync(
-                            receivedTelemetry,
-                            cancellationToken);
-
-                    if (wasProcessed)
-                    {
-                        // Remove the packet only after processing succeeds
-                        pendingPackets.Dequeue();
                     }
                     else
                     {
-                        // Keep the packet and try again later
-                        await Task.Delay(
-                            DatabaseRetryDelayMilliseconds,
-                            cancellationToken);
+                        ReceivedTelemetry receivedTelemetry =
+                            pendingPackets.Peek();
+
+                        bool wasProcessed =
+                            await ProcessTelemetryAsync(
+                                receivedTelemetry,
+                                cancellationToken);
+
+                        if (wasProcessed)
+                        {
+                            pendingPackets.Dequeue();
+                        }
+                        else
+                        {
+                            await Task.Delay(
+                                kDatabaseRetryDelayMs,
+                                cancellationToken);
+                        }
                     }
                 }
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
             {
-                // Processing was stopped by the application
+                // Application shutdown requested cancellation.
             }
         }
 
-        // Processes one telemetry message
+        /*
+         * FUNCTION    : QueueReceivedPackets
+         * DESCRIPTION :
+         *     Moves all currently available channel messages to the FIFO
+         *     pending queue and counts each message once as received.
+         * PARAMETERS :
+         *     None
+         * RETURNS     :
+         *     None
+         */
+        private void QueueReceivedPackets()
+        {
+            ReceivedTelemetry? receivedTelemetry = null;
+
+            while (packetChannel.Reader.TryRead(
+                out receivedTelemetry))
+            {
+                if (receivedTelemetry != null)
+                {
+                    sessionStatistics.RecordReceivedPacket();
+
+                    pendingPackets.Enqueue(
+                        receivedTelemetry);
+                }
+            }
+        }
+
+        /*
+         * FUNCTION    : ProcessTelemetryAsync
+         * DESCRIPTION :
+         *     Processes one received message and records an unexpected
+         *     processing failure as an error packet when possible.
+         * PARAMETERS :
+         *     ReceivedTelemetry receivedTelemetry : message to process
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the message has been fully handled
+         */
         private async Task<bool> ProcessTelemetryAsync(
             ReceivedTelemetry receivedTelemetry,
             CancellationToken cancellationToken)
         {
+            bool wasProcessed = false;
+
             try
             {
                 if (receivedTelemetry.Packet != null)
                 {
-                    bool isDataValid =
-                        TelemetryRecord.TryParse(
-                            receivedTelemetry.Packet.Data,
-                            out TelemetryRecord? record);
-
-                    if (isDataValid &&
-                        record != null)
-                    {
-                        bool isSaved =
-                            await TrySaveTelemetryAsync(
-                                receivedTelemetry.Packet.TailNumber,
-                                receivedTelemetry.Packet.SequenceNumber,
-                                record,
-                                cancellationToken);
-
-                        if (!isSaved)
-                        {
-                            return false;
-                        }
-
-                        sessionStatistics.RecordGoodPacket();
-
-                        sessionStatistics.UpdateLastPacketNumber(
-                            receivedTelemetry.Packet.TailNumber,
-                            receivedTelemetry.Packet.SequenceNumber);
-
-                        Action<TelemetryPacket, TelemetryRecord>? handler =
-                            TelemetryProcessed;
-
-                        if (handler != null)
-                        {
-                            handler(
-                                receivedTelemetry.Packet,
-                                record);
-                        }
-                    }
-                    else
-                    {
-                        bool isSaved =
-                            await TrySaveErrorPacketAsync(
-                                receivedTelemetry.RawPacket,
-                                receivedTelemetry.SourceEndpoint,
-                                "Telemetry data could not be read",
-                                cancellationToken);
-
-                        if (!isSaved)
-                        {
-                            return false;
-                        }
-
-                        sessionStatistics.RecordBadPacket();
-                    }
+                    wasProcessed =
+                        await ProcessParsedPacketAsync(
+                            receivedTelemetry,
+                            cancellationToken);
                 }
                 else
                 {
-                    bool isSaved =
-                        await TrySaveErrorPacketAsync(
+                    wasProcessed =
+                        await SaveErrorAndRecordBadAsync(
                             receivedTelemetry.RawPacket,
                             receivedTelemetry.SourceEndpoint,
                             receivedTelemetry.ParseError,
                             cancellationToken);
-
-                    if (!isSaved)
-                    {
-                        return false;
-                    }
-
-                    sessionStatistics.RecordBadPacket();
                 }
             }
             catch (OperationCanceledException)
@@ -187,35 +185,171 @@ namespace FDMS.GroundTerminal.Core
             }
             catch (Exception exception)
             {
-                bool isSaved =
-                    await TrySaveErrorPacketAsync(
+                string reason =
+                    "Unexpected processing error: " +
+                    exception.Message;
+
+                wasProcessed =
+                    await SaveErrorAndRecordBadAsync(
                         receivedTelemetry.RawPacket,
                         receivedTelemetry.SourceEndpoint,
-                        "Unexpected processing error: " +
-                        exception.Message,
+                        reason,
                         cancellationToken);
+            }
 
-                if (!isSaved)
+            return wasProcessed;
+        }
+
+        /*
+         * FUNCTION    : ProcessParsedPacketAsync
+         * DESCRIPTION :
+         *     Parses the telemetry payload of a structurally valid packet and
+         *     either saves the record or stores the packet as an error.
+         * PARAMETERS :
+         *     ReceivedTelemetry receivedTelemetry : message containing packet
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the message has been fully handled
+         */
+        private async Task<bool> ProcessParsedPacketAsync(
+            ReceivedTelemetry receivedTelemetry,
+            CancellationToken cancellationToken)
+        {
+            bool wasProcessed = false;
+
+            TelemetryRecord? record = null;
+
+            bool isDataValid =
+                TelemetryRecord.TryParse(
+                    receivedTelemetry.Packet!.Data,
+                    out record);
+
+            if (isDataValid && (record != null))
+            {
+                wasProcessed =
+                    await SaveValidPacketAsync(
+                        receivedTelemetry.Packet,
+                        record,
+                        cancellationToken);
+            }
+            else
+            {
+                wasProcessed =
+                    await SaveErrorAndRecordBadAsync(
+                        receivedTelemetry.RawPacket,
+                        receivedTelemetry.SourceEndpoint,
+                        "Telemetry data could not be read",
+                        cancellationToken);
+            }
+
+            return wasProcessed;
+        }
+
+        /*
+         * FUNCTION    : SaveValidPacketAsync
+         * DESCRIPTION :
+         *     Saves one valid telemetry packet and updates statistics and
+         *     subscribers only after the database save succeeds.
+         * PARAMETERS :
+         *     TelemetryPacket packet             : validated packet
+         *     TelemetryRecord record             : parsed telemetry values
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the database save succeeds
+         */
+        private async Task<bool> SaveValidPacketAsync(
+            TelemetryPacket packet,
+            TelemetryRecord record,
+            CancellationToken cancellationToken)
+        {
+            bool isSaved =
+                await TrySaveTelemetryAsync(
+                    packet.TailNumber,
+                    packet.SequenceNumber,
+                    record,
+                    cancellationToken);
+
+            if (isSaved)
+            {
+                sessionStatistics.RecordGoodPacket();
+
+                sessionStatistics.UpdateLastPacketNumber(
+                    packet.TailNumber,
+                    packet.SequenceNumber);
+
+                Action<TelemetryPacket, TelemetryRecord>? handler =
+                    TelemetryProcessed;
+
+                if (handler != null)
                 {
-                    return false;
+                    handler(
+                        packet,
+                        record);
                 }
+            }
 
+            return isSaved;
+        }
+
+        /*
+         * FUNCTION    : SaveErrorAndRecordBadAsync
+         * DESCRIPTION :
+         *     Saves one error packet and increments the bad-packet count only
+         *     after the error record has been stored successfully.
+         * PARAMETERS :
+         *     string rawPacket                  : original packet text
+         *     string sourceEndpoint             : remote endpoint
+         *     string reason                     : failure reason
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the error record is stored
+         */
+        private async Task<bool> SaveErrorAndRecordBadAsync(
+            string rawPacket,
+            string sourceEndpoint,
+            string reason,
+            CancellationToken cancellationToken)
+        {
+            bool isSaved =
+                await TrySaveErrorPacketAsync(
+                    rawPacket,
+                    sourceEndpoint,
+                    reason,
+                    cancellationToken);
+
+            if (isSaved)
+            {
                 sessionStatistics.RecordBadPacket();
             }
 
-            return true;
+            return isSaved;
         }
 
-        // Tries to save telemetry a limited number of times
+        /*
+         * FUNCTION    : TrySaveTelemetryAsync
+         * DESCRIPTION :
+         *     Attempts a telemetry database save a limited number of times.
+         *     Database status is marked disconnected on availability failures
+         *     and connected again after a successful save.
+         * PARAMETERS :
+         *     string tailNumber                  : aircraft tail number
+         *     uint sequenceNumber                : packet sequence number
+         *     TelemetryRecord record             : telemetry values
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the save succeeds within this retry cycle
+         */
         private async Task<bool> TrySaveTelemetryAsync(
             string tailNumber,
             uint sequenceNumber,
             TelemetryRecord record,
             CancellationToken cancellationToken)
         {
-            for (int attempt = 1;
-                 attempt <= MaximumDatabaseRetryAttempts;
-                 attempt++)
+            bool isSaved = false;
+            int attempt = 1;
+
+            while ((attempt <= kMaxDatabaseRetryAttempts) &&
+                   !isSaved)
             {
                 try
                 {
@@ -227,35 +361,51 @@ namespace FDMS.GroundTerminal.Core
                     sessionStatistics.SetDatabaseConnected(
                         true);
 
-                    return true;
+                    isSaved = true;
                 }
                 catch (DatabaseUnavailableException)
                 {
                     sessionStatistics.SetDatabaseConnected(
                         false);
 
-                    if (attempt < MaximumDatabaseRetryAttempts)
+                    if (attempt < kMaxDatabaseRetryAttempts)
                     {
                         await Task.Delay(
-                            DatabaseRetryDelayMilliseconds,
+                            kDatabaseRetryDelayMs,
                             cancellationToken);
                     }
                 }
+
+                attempt++;
             }
 
-            return false;
+            return isSaved;
         }
 
-        // Tries to save an error packet a limited number of times
+        /*
+         * FUNCTION    : TrySaveErrorPacketAsync
+         * DESCRIPTION :
+         *     Attempts an error-packet database save a limited number of times.
+         *     Database status is updated after failures and successful saves.
+         * PARAMETERS :
+         *     string rawPacket                   : original packet text
+         *     string sourceEndpoint              : remote endpoint
+         *     string reason                      : failure reason
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the save succeeds within this retry cycle
+         */
         private async Task<bool> TrySaveErrorPacketAsync(
             string rawPacket,
             string sourceEndpoint,
             string reason,
             CancellationToken cancellationToken)
         {
-            for (int attempt = 1;
-                 attempt <= MaximumDatabaseRetryAttempts;
-                 attempt++)
+            bool isSaved = false;
+            int attempt = 1;
+
+            while ((attempt <= kMaxDatabaseRetryAttempts) &&
+                   !isSaved)
             {
                 try
                 {
@@ -267,23 +417,25 @@ namespace FDMS.GroundTerminal.Core
                     sessionStatistics.SetDatabaseConnected(
                         true);
 
-                    return true;
+                    isSaved = true;
                 }
                 catch (DatabaseUnavailableException)
                 {
                     sessionStatistics.SetDatabaseConnected(
                         false);
 
-                    if (attempt < MaximumDatabaseRetryAttempts)
+                    if (attempt < kMaxDatabaseRetryAttempts)
                     {
                         await Task.Delay(
-                            DatabaseRetryDelayMilliseconds,
+                            kDatabaseRetryDelayMs,
                             cancellationToken);
                     }
                 }
+
+                attempt++;
             }
 
-            return false;
+            return isSaved;
         }
     }
 }
