@@ -172,6 +172,17 @@ namespace FDMS.GroundTerminal.Core
             {
                 // The transmitter socket connection ended unexpectedly.
             }
+            catch (Exception)
+            {
+                /*
+                 * This task is started without being awaited, so anything that
+                 * escaped here would end up in a faulted task that nobody reads,
+                 * and the reason this transmitter stopped would be lost. One
+                 * transmitter must never disturb the listener or the other
+                 * transmitters, so its connection is closed quietly here and the
+                 * aircraft is removed from the statistics by the finally block.
+                 */
+            }
             finally
             {
                 if (tailNumber != string.Empty)
