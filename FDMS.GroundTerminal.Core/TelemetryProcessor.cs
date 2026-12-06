@@ -19,8 +19,8 @@ namespace FDMS.GroundTerminal.Core
      */
     public class TelemetryProcessor
     {
-        private const int kDatabaseRetryDelayMs = 1000;
-        private const int kMaxDatabaseRetryAttempts = 3;
+        private const int DATABASE_RETRY_DELAY_MS = 1000;
+        private const int MAX_DATABASE_RETRY_ATTEMPTS = 3;
 
         private readonly ITelemetryRepository telemetryRepository;
         private readonly SessionStatistics sessionStatistics;
@@ -102,7 +102,7 @@ namespace FDMS.GroundTerminal.Core
                         else
                         {
                             await Task.Delay(
-                                kDatabaseRetryDelayMs,
+                                DATABASE_RETRY_DELAY_MS,
                                 cancellationToken);
                         }
                     }
@@ -190,11 +190,63 @@ namespace FDMS.GroundTerminal.Core
                     exception.Message;
 
                 wasProcessed =
+                    await RecordUnprocessablePacketAsync(
+                        receivedTelemetry,
+                        reason,
+                        cancellationToken);
+            }
+
+            return wasProcessed;
+        }
+
+        /*
+         * FUNCTION    : RecordUnprocessablePacketAsync
+         * DESCRIPTION :
+         *     Stores the error record for a packet whose normal handling has
+         *     already failed. A database outage leaves the packet queued so that
+         *     nothing is lost, but any other failure would repeat on every
+         *     attempt, so the packet is counted as bad and allowed to leave the
+         *     queue. This keeps one unexpected error from stopping the processing
+         *     loop and blocking every packet behind it.
+         * PARAMETERS :
+         *     ReceivedTelemetry receivedTelemetry : message that could not be handled
+         *     string reason                       : failure reason to store
+         *     CancellationToken cancellationToken : processing cancellation
+         * RETURNS     :
+         *     Task<bool> : true when the packet may leave the pending queue
+         */
+        private async Task<bool> RecordUnprocessablePacketAsync(
+            ReceivedTelemetry receivedTelemetry,
+            string reason,
+            CancellationToken cancellationToken)
+        {
+            bool wasProcessed = false;
+
+            try
+            {
+                wasProcessed =
                     await SaveErrorAndRecordBadAsync(
                         receivedTelemetry.RawPacket,
                         receivedTelemetry.SourceEndpoint,
                         reason,
                         cancellationToken);
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                /*
+                 * The error record itself cannot be stored, and the cause is not
+                 * a database outage, so trying again would fail in the same way.
+                 * The packet is counted as bad and dropped so that the packets
+                 * behind it keep being processed.
+                 */
+                sessionStatistics.RecordBadPacket();
+
+                wasProcessed = true;
             }
 
             return wasProcessed;
@@ -348,7 +400,7 @@ namespace FDMS.GroundTerminal.Core
             bool isSaved = false;
             int attempt = 1;
 
-            while ((attempt <= kMaxDatabaseRetryAttempts) &&
+            while ((attempt <= MAX_DATABASE_RETRY_ATTEMPTS) &&
                    !isSaved)
             {
                 try
@@ -368,10 +420,10 @@ namespace FDMS.GroundTerminal.Core
                     sessionStatistics.SetDatabaseConnected(
                         false);
 
-                    if (attempt < kMaxDatabaseRetryAttempts)
+                    if (attempt < MAX_DATABASE_RETRY_ATTEMPTS)
                     {
                         await Task.Delay(
-                            kDatabaseRetryDelayMs,
+                            DATABASE_RETRY_DELAY_MS,
                             cancellationToken);
                     }
                 }
@@ -404,7 +456,7 @@ namespace FDMS.GroundTerminal.Core
             bool isSaved = false;
             int attempt = 1;
 
-            while ((attempt <= kMaxDatabaseRetryAttempts) &&
+            while ((attempt <= MAX_DATABASE_RETRY_ATTEMPTS) &&
                    !isSaved)
             {
                 try
@@ -424,10 +476,10 @@ namespace FDMS.GroundTerminal.Core
                     sessionStatistics.SetDatabaseConnected(
                         false);
 
-                    if (attempt < kMaxDatabaseRetryAttempts)
+                    if (attempt < MAX_DATABASE_RETRY_ATTEMPTS)
                     {
                         await Task.Delay(
-                            kDatabaseRetryDelayMs,
+                            DATABASE_RETRY_DELAY_MS,
                             cancellationToken);
                     }
                 }
