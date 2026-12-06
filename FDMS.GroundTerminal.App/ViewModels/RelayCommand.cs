@@ -20,7 +20,23 @@ namespace FDMS.GroundTerminal.App.ViewModels
     {
         private readonly Action execute;
 
-        public event EventHandler? CanExecuteChanged;
+        /*
+         * EVENT       : CanExecuteChanged
+         * DESCRIPTION : WPF listens to this to know when to re-check CanExecute. It is
+         *               passed on to CommandManager.RequerySuggested, which WPF raises
+         *               by itself after user input, so the event is always used.
+         */
+        public event EventHandler? CanExecuteChanged
+        {
+            add
+            {
+                CommandManager.RequerySuggested += value;
+            }
+            remove
+            {
+                CommandManager.RequerySuggested -= value;
+            }
+        }
 
         /*
          * METHOD      : RelayCommand (constructor)
