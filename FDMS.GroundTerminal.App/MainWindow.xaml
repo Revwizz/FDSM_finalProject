@@ -110,10 +110,10 @@
                             <DataGridTextColumn Header="Tail #" Binding="{Binding TailNumber}" />
                             <DataGridTextColumn Header="Packet #" Binding="{Binding PacketSequence}" />
                             <DataGridTextColumn Header="Timestamp" Binding="{Binding TelemetryTime, StringFormat='yyyy-MM-dd HH:mm:ss'}" />
-                            <DataGridTextColumn Header="Accel-X" Binding="{Binding AccelX}" />
-                            <DataGridTextColumn Header="Accel-Y" Binding="{Binding AccelY}" />
-                            <DataGridTextColumn Header="Accel-Z" Binding="{Binding AccelZ}" />
-                            <DataGridTextColumn Header="Weight" Binding="{Binding Weight}" Width="*" />
+                            <DataGridTextColumn Header="Accel-X" Binding="{Binding AccelX, StringFormat=F6}" />
+                            <DataGridTextColumn Header="Accel-Y" Binding="{Binding AccelY, StringFormat=F6}" />
+                            <DataGridTextColumn Header="Accel-Z" Binding="{Binding AccelZ, StringFormat=F6}" />
+                            <DataGridTextColumn Header="Weight" Binding="{Binding Weight, StringFormat=F6}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
 
@@ -123,9 +123,9 @@
                             <DataGridTextColumn Header="Tail #" Binding="{Binding TailNumber}" />
                             <DataGridTextColumn Header="Packet #" Binding="{Binding PacketSequence}" />
                             <DataGridTextColumn Header="Timestamp" Binding="{Binding TelemetryTime, StringFormat='yyyy-MM-dd HH:mm:ss'}" />
-                            <DataGridTextColumn Header="Altitude" Binding="{Binding Altitude}" />
-                            <DataGridTextColumn Header="Pitch" Binding="{Binding Pitch}" />
-                            <DataGridTextColumn Header="Bank" Binding="{Binding Bank}" Width="*" />
+                            <DataGridTextColumn Header="Altitude" Binding="{Binding Altitude, StringFormat=F6}" />
+                            <DataGridTextColumn Header="Pitch" Binding="{Binding Pitch, StringFormat=F6}" />
+                            <DataGridTextColumn Header="Bank" Binding="{Binding Bank, StringFormat=F6}" Width="*" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -170,19 +170,19 @@
                             <DataGridTextColumn Header="Tail #" Binding="{Binding Row.TailNumber}" />
                             <DataGridTextColumn Header="Packet #" Binding="{Binding Row.PacketSequence}" />
                             <DataGridTextColumn Header="Plane Timestamp" Binding="{Binding Row.TelemetryTime, StringFormat='yyyy-MM-dd HH:mm:ss'}" />
-                            <DataGridTextColumn Header="Accel-X" Binding="{Binding Row.AccelX}"
+                            <DataGridTextColumn Header="Accel-X" Binding="{Binding Row.AccelX, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
-                            <DataGridTextColumn Header="Accel-Y" Binding="{Binding Row.AccelY}"
+                            <DataGridTextColumn Header="Accel-Y" Binding="{Binding Row.AccelY, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
-                            <DataGridTextColumn Header="Accel-Z" Binding="{Binding Row.AccelZ}"
+                            <DataGridTextColumn Header="Accel-Z" Binding="{Binding Row.AccelZ, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
-                            <DataGridTextColumn Header="Weight" Binding="{Binding Row.Weight}"
+                            <DataGridTextColumn Header="Weight" Binding="{Binding Row.Weight, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowGForceColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
-                            <DataGridTextColumn Header="Altitude" Binding="{Binding Row.Altitude}"
+                            <DataGridTextColumn Header="Altitude" Binding="{Binding Row.Altitude, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowAttitudeColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
-                            <DataGridTextColumn Header="Pitch" Binding="{Binding Row.Pitch}"
+                            <DataGridTextColumn Header="Pitch" Binding="{Binding Row.Pitch, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowAttitudeColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
-                            <DataGridTextColumn Header="Bank" Binding="{Binding Row.Bank}"
+                            <DataGridTextColumn Header="Bank" Binding="{Binding Row.Bank, StringFormat=F6}"
                                 Visibility="{Binding Data.ShowAttitudeColumns, Source={StaticResource Proxy}, Converter={StaticResource BoolToVis}}" />
                             <DataGridTextColumn Header="Saved At" Binding="{Binding Row.StoredAt, StringFormat='yyyy-MM-dd HH:mm:ss.fff'}" Width="*" />
                         </DataGrid.Columns>
