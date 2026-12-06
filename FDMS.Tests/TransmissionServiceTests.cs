@@ -36,6 +36,12 @@ namespace FDMS.Tests
             return packet.Split(';')[1];
         }
 
+        //
+        // FUNCTION    : StartAsync_ValidLines_SendsPacketsInM1Format
+        // DESCRIPTION : Sends two valid lines and checks the first packet is exactly same format from M1 and the second has sequence number 2.
+        // PARAMETERS  : None
+        // RETURNS     : Task
+        //
         [TestMethod]
         public async Task StartAsync_ValidLines_SendsPacketsInM1Format()
         {
@@ -51,6 +57,12 @@ namespace FDMS.Tests
             Assert.IsTrue(service.StatusText.StartsWith("Done"));
         }
 
+        //
+        // FUNCTION    : StartAsync_BadLine_IsSkippedAndCounted
+        // DESCRIPTION : Sends 2 valid lines and one bad lines and checks the bad line is not sent, is counted once, and does not use a sequence number.
+        // PARAMETERS  : None
+        // RETURNS     : Task
+        //
         [TestMethod]
         public async Task StartAsync_BadLine_IsSkippedAndCounted()
         {
@@ -67,6 +79,12 @@ namespace FDMS.Tests
             Assert.AreEqual("2", GetSequence(sender.SentPackets[1]));
         }
 
+        //
+        // FUNCTION    : StartAsync_ConnectFails_ShowsDisconnectedAndSendsNothing
+        // DESCRIPTION : Makes the fake sender fail to connect and checks the status is Disconnected, nothing is sent.
+        // PARAMETERS  : None
+        // RETURNS     : Task
+        //
         [TestMethod]
         public async Task StartAsync_ConnectFails_ShowsDisconnectedAndSendsNothing()
         {
