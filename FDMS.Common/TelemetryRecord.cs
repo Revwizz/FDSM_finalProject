@@ -31,7 +31,7 @@ namespace FDMS.Common
         private const int kBankFieldIndex = 8;
         private const int kTrailingEmptyFieldIndex = 9;
 
-        private const string kTimeFormat = "H:mm:ss";
+        private static readonly string[] kTimeFormats = { "H:mm:ss", "H:mm:s", "H:m:ss", "H:m:s" };
 
         private readonly DateOnly date = default;
         private readonly TimeOnly time = default;
@@ -233,7 +233,7 @@ namespace FDMS.Common
             bool isTimeValid =
                 TimeOnly.TryParseExact(
                     dataFields[kTimeFieldIndex],
-                    kTimeFormat,
+                    kTimeFormats,
                     CultureInfo.InvariantCulture,
                     DateTimeStyles.None,
                     out parsedTime);
