@@ -98,6 +98,9 @@ namespace FDMS.Tests
             Assert.AreEqual(0, sender.SentPackets.Count);
             Assert.IsTrue(service.StatusText.StartsWith("Disconnected"));
             Assert.IsFalse(service.IsRunning);
+
+            // Proves the service really tried to connect 
+            Assert.AreEqual(1, sender.ConnectAttempts);
         }
     }
 }

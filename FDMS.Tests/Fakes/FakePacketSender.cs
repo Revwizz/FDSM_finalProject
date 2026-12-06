@@ -12,6 +12,7 @@ namespace FDMS.Tests.Fakes
     public class FakePacketSender : IPacketSender
     {
         private readonly List<string> sentPackets = new List<string>();
+        private int connectAttempts = 0;
 
         // Every packet that was "sent" successfully, in order
         public List<string> SentPackets
@@ -19,18 +20,27 @@ namespace FDMS.Tests.Fakes
             get { return sentPackets; }
         }
 
+        // How many times ConnectAsync was called - to prove the service really tried
+        public int ConnectAttempts
+        {
+            get { return connectAttempts; }
+        }
+
         // true = ConnectAsync throws IOException = GT not running
         public bool FailConnect { get; set; } = false;
 
         //
         // FUNCTION    : ConnectAsync
-        // DESCRIPTION : Pretends to connect, or throws IOException if FailConnect is true.
+        // DESCRIPTION : Counts the attempt, then pretends to connect or throws IOException if FailConnect is true.
         // PARAMETERS  : string ipAddress - not used
         //               int port - not used
         // RETURNS     : Task
         //
         public Task ConnectAsync(string ipAddress, int port)
         {
+
+            connectAttempts++;
+
             if (FailConnect)
             {
                 throw new IOException("Fake connection failure");
